@@ -80,7 +80,8 @@ Stills at 1, 27 (before and during a lightning frame) and 38 degrees at 1280x720
    wall, the steel and the glass all jump for a moment (but not during the power-on test).
 3. **The light changed in steps** at each degree: it now eases over about half a second, so
    turning the ring quickly sweeps the light smoothly.
-Measured: 1920x1080 holds 56-57 fps at full scale on the UHD 615 (the light is two uniforms).
+Measured: 1920x1080 at 56 fps while turning on the UHD 615; the auto-scaler had stepped down to
+0.83 scale in the busy first seconds after load and climbs back once things settle.
 Not done: segments that are never on together still share space in places (the pond, the tree's
 blossom and leaves, the secrets' frames). A real panel could not do that; it shows in the power-on
 test and faintly in the ghosts.
