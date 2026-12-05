@@ -146,7 +146,11 @@ function discover(s) {
   renderList();
   listBtn.classList.remove('flash'); void listBtn.offsetWidth; listBtn.classList.add('flash');
   sound.tune(found.size === SECRETS.length ? 'all' : s.id === 'snap' ? 'snap' : 'secret');
+  toast.textContent = (found.size === SECRETS.length ? 'All nine! ' : 'Found: ') + s.name;
+  toast.classList.remove('show'); void toast.offsetWidth; toast.classList.add('show');
+  if (found.size === SECRETS.length) testUntil = performance.now() / 1000 + 2.4;
 }
+const toast = document.getElementById('toast');
 
 // ---- the dial's motion and the year
 function stepDial(dt, now) {
@@ -204,6 +208,8 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
+const ALL = lcd.segments.map((s) => s.name);
+let testUntil = -1;
 function frame(ms) {
   const now = FIXED_T !== null ? FIXED_T : ms / 1000;
   const dt = FIXED_T !== null ? 1 / 60 : Math.min(0.1, now - lastNow || 1 / 60);
@@ -219,7 +225,11 @@ function frame(ms) {
   const k = Math.floor(now / TICK);
   const secret = FORCE_SECRET || dial.secret;
   const secretK = Math.floor((now - (FORCE_SECRET ? 0 : dial.secretStart)) / TICK);
-  lcd.set(segmentsOn(dial.d, { trend: dial.trend, k, secret, secretK, mode: { auto: idle, set: now < dial.setUntil } }));
+  // the power-on test every LCD of the time did: all segments for a moment (and again, longer,
+  // when the last secret is found)
+  if (FIXED_T === null && testUntil < 0) testUntil = now + 0.8;
+  if (now < testUntil) lcd.set(ALL);
+  else lcd.set(segmentsOn(dial.d, { trend: dial.trend, k, secret, secretK, mode: { auto: idle, set: now < dial.setUntil } }));
   if (FIXED_T !== null) lcd.settle();
   const lcdChanged = lcd.update(dt);
   if (lcdChanged) R.upload('on', lcd.on);

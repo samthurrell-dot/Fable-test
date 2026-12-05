@@ -60,7 +60,7 @@ export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mo
   if (band(d, 5, 9)) add('geese-' + (1 + (k % 2)));
   if (band(d, 18, 30)) add('swallow-' + (1 + (k % 3)));
   if (secret === 'rainbow') add('rainbow');
-  if (secret === 'balloon') add('balloon-' + (1 + (Math.floor(secretK / 3) % 2)));
+  if (secret === 'balloon') { const p = Math.floor(secretK / 3) % 4; if (p < 3) add('balloon-' + (p + 1)); }
 
   // ---- house
   if (d <= 4) add('roof-snow');
@@ -92,7 +92,7 @@ export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mo
   // summer fruit sits in the middle of the leaves
   if (band(d, 22, 31)) for (let i = 1; i <= Math.min(4, d - 21); i++) add('apple-' + i);
   if (d >= 37) { for (const i of [3, 6]) { const j = on.indexOf('leaves-' + i); if (j >= 0) on.splice(j, 1); } }
-  if (secret === 'hedgehog') add('hedgehog');
+  if (secret === 'hedgehog') { const p = secretK % 12; add(p < 4 ? 'hedgehog' : p < 6 ? 'hedgehog-up' : p < 8 ? 'hedgehog-walk-1' : 'hedgehog-walk-2'); }
 
   // ---- pond
   if (d <= 4) add('ice');
@@ -133,7 +133,7 @@ export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mo
   }
   if (d >= 35) add(k % 2 ? 'sweat-1' : 'sweat-2');
   if (d >= 36) { add('fan'); if (k % 2) add('fan-wave'); }
-  if (secret === 'heart') { add('heart'); if (k % 2) add('heart-beat'); }
+  if (secret === 'heart') { const p = secretK % 4; if (p === 0) add('heart', 'heart-beat'); else if (p === 1) add('heart-small'); else if (p === 2) add('heart'); else add('heart-small'); }
 
   // ---- flowers (each bed a degree behind the last)
   for (let i = 0; i < 3; i++) {

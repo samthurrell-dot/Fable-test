@@ -29,6 +29,9 @@
   #list li.got { color: #22201c; }
   #found.flash { animation: flash 1.4s ease-out; }
   @keyframes flash { 0% { background: #f3e7a8; } 100% { background: rgba(250,248,243,.55); } }
+  #toast { margin: 0 0 8px; font-size: 13.5px; color: #2e2c28; opacity: 0; pointer-events: none; }
+  #toast.show { animation: toast 4.5s ease-out; }
+  @keyframes toast { 0% { opacity: 0; transform: translateY(6px); } 8%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
   #load { position: fixed; inset: 0; display: grid; place-items: center; color: #4c4842; pointer-events: none; }
   .hint-touch { display: none; }
   @media (pointer: coarse) { .hint-mouse { display: none; } .hint-touch { display: inline; } }
@@ -47,6 +50,7 @@
 </div>
 <button id="sound" aria-pressed="false">Enable sound</button>
 <div class="secrets">
+  <p id="toast" aria-live="polite"></p>
   <ol id="list" hidden></ol>
   <button id="found" aria-expanded="false">Secrets 0 of 9</button>
 </div>

@@ -56,3 +56,17 @@ Stills at 0, 2, 14 (close view), 21 and 24 degrees, the angled view, 390 px port
 3. **The ground line was broken by a 34-pixel gap** where the snowman's hat had to cross it. The
    snowman now stands lower, the hat clears the ground and the gap is closed; the snowman's
    sunglasses (the snap secret) now sit inside his head instead of touching its edge.
+
+## Round 3: secrets worth finding
+Stills of each secret in the close view (with the LCD clock running, three frames apart), the
+power-on, a turn to 40 with the keyboard, and 3 s of frame timing at 1920x1080 (57 fps, scale 0.99).
+1. **Three secrets were one small still segment**: the balloon (a 50 px blob that flicked between
+   two spots), the hedgehog (a bump) and the heart (20 px). Now the balloon is bigger and drifts up
+   across the sky in three steps; the hedgehog sleeps as a ball of spines, uncurls and walks two
+   steps; the heart beats big-small-big with a pulse round it, beside the person.
+2. **Finding a secret gave no words**: only the counter flashed. A line now says "Found: …" above
+   the counter for a few seconds (and is read out by screen readers).
+3. **The first second showed nothing new**: now the LCD does the power-on test every LCD of the
+   1980s did, all 259 segments at once for 0.8 s, which also shows the whole world it can draw
+   before it settles to the season. Finding all nine runs the test again, longer.
+Checked: sound on (detent clicks, piezo chirp, tunes) throws no errors.

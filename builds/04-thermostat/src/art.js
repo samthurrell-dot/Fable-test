@@ -214,14 +214,17 @@ export const FLAKES = [[205, 365], [150, 400], [250, 300], [330, 255], [470, 255
 FLAKES.forEach(([x, y], i) => S('flake-' + (i + 1), (d) => flake(d, x, y + (i % 2 ? 6 : -6), i % 3 === 0 ? 12 : 10)));
 // rainbow and balloon (secrets)
 S('rainbow', (d) => { for (const r of [140, 155, 170]) d.ring(495, 600, r, 6, rad(207), rad(333)); });
-const balloon = (d, x, y) => {
-  d.path(`M${x} ${y + 26} C${x - 30} ${y + 4} ${x - 26} ${y - 26} ${x} ${y - 26} C${x + 26} ${y - 26} ${x + 30} ${y + 4} ${x} ${y + 26} Z`);
-  d.cut(() => { d.line([x, y - 22, x, y + 20], 3); d.spath(`M${x - 10} ${y - 20} Q${x - 18} ${y} ${x - 5} ${y + 20}`, 3); d.spath(`M${x + 10} ${y - 20} Q${x + 18} ${y} ${x + 5} ${y + 20}`, 3); });
-  d.line([x - 6, y + 29, x - 5, y + 36], 2.4); d.line([x + 6, y + 29, x + 5, y + 36], 2.4);
-  d.rect(x - 7, y + 37, 14, 9);
+// a hot-air balloon drawn at scale m round (x, y): envelope with gore lines cut in, ropes, basket
+const balloon = (d, x, y, m = 1.25) => {
+  const X = (v) => x + v * m, Y = (v) => y + v * m;
+  d.path(`M${X(0)} ${Y(26)} C${X(-30)} ${Y(4)} ${X(-26)} ${Y(-26)} ${X(0)} ${Y(-26)} C${X(26)} ${Y(-26)} ${X(30)} ${Y(4)} ${X(0)} ${Y(26)} Z`);
+  d.cut(() => { d.line([X(0), Y(-22), X(0), Y(20)], 3); d.spath(`M${X(-10)} ${Y(-20)} Q${X(-18)} ${Y(0)} ${X(-5)} ${Y(20)}`, 3); d.spath(`M${X(10)} ${Y(-20)} Q${X(18)} ${Y(0)} ${X(5)} ${Y(20)}`, 3); });
+  d.line([X(-6), Y(29), X(-5), Y(36)], 2.6); d.line([X(6), Y(29), X(5), Y(36)], 2.6);
+  d.rect(X(-7), Y(37), 14 * m, 9 * m);
 };
-S('balloon-1', (d) => balloon(d, 652, 140));
-S('balloon-2', (d) => balloon(d, 702, 150));
+// it drifts up and across the sky in three steps, clear of the sun's rays and the tree
+export const BALLOON = [[651, 262], [688, 222], [726, 186]];
+BALLOON.forEach(([x, y], i) => S('balloon-' + (i + 1), (d) => balloon(d, x, y)));
 
 // ---- the tree: trunk and branches, then for each of eight clusters a bud, a ring of petals
 // round it and a ring of leaves round that (all three on: a full summer cluster)
@@ -352,8 +355,12 @@ S('fan', (d) => {
   d.cut(() => { for (const a of [-125, -105, -85]) { const r = rad(a); d.line([PX - 34, 724, PX - 34 + Math.cos(r) * 32, 724 + Math.sin(r) * 32], 1.6); } });
 });
 S('fan-wave', (d) => { d.ring(PX - 40, 712, 28, 3, rad(195), rad(240)); d.ring(PX - 40, 712, 36, 3, rad(198), rad(232)); });
-S('heart', (d) => d.path(`M${PX - 36} 650 C${PX - 46} 642 ${PX - 46} 630 ${PX - 39} 629 C${PX - 36} 629 ${PX - 36} 632 ${PX - 36} 633 C${PX - 36} 632 ${PX - 36} 629 ${PX - 33} 629 C${PX - 26} 630 ${PX - 26} 642 ${PX - 36} 650 Z`));
-S('heart-beat', (d) => { d.ring(PX - 36, 639, 17, 2.6, rad(150), rad(210)); d.ring(PX - 36, 639, 17, 2.6, rad(-30), rad(30)); });
+// the heartbeat: a big heart and a small one take turns (lub, dub), with a pulse round the big one
+const heart = (d, x, y, m) => d.path(`M${x} ${y + 17 * m} C${x - 4 * m} ${y + 12 * m} ${x - 18 * m} ${y + 4 * m} ${x - 18 * m} ${y - 6 * m} C${x - 18 * m} ${y - 14 * m} ${x - 8 * m} ${y - 17 * m} ${x} ${y - 8 * m} C${x + 8 * m} ${y - 17 * m} ${x + 18 * m} ${y - 14 * m} ${x + 18 * m} ${y - 6 * m} C${x + 18 * m} ${y + 4 * m} ${x + 4 * m} ${y + 12 * m} ${x} ${y + 17 * m} Z`);
+const HX = PX - 62, HY = 648;
+S('heart', (d) => heart(d, HX, HY, 1.0));
+S('heart-small', (d) => heart(d, HX, HY + 1, 0.62));
+S('heart-beat', (d) => { d.ring(HX, HY, 27, 2.6, rad(140), rad(220)); d.ring(HX, HY, 27, 2.6, rad(-40), rad(40)); });
 
 // ---- flowers in a bed at the front: leaves, stem, bud, petals round the bud, a drooped head
 const FLOWER = [304, 330, 356];
@@ -399,10 +406,22 @@ S('cactus-bud', (d) => d.ellipse(CX - 25, 697, 3.6, 5));
 S('cactus-flower', (d) => { for (let k = 0; k < 5; k++) { const a = rad(k * 72 - 90); d.circle(CX + Math.cos(a) * 6, 672 + Math.sin(a) * 6, 3.6); } });
 
 // ---- secrets on the ground
+// the hedgehog: asleep as a ball of spines, then uncurled, then two steps toward the edge
 S('hedgehog', (d) => {
-  d.path('M830 600 Q828 576 852 573 Q872 573 876 592 L880 598 L874 600 Z');
-  d.cut(() => { for (let k = 0; k < 5; k++) d.line([836 + k * 7, 596, 838 + k * 7 + 4, 578 + Math.abs(k - 2) * 2], 1.6); d.circle(868, 588, 1.4); });
+  d.circle(852, 586, 15);
+  for (let k = 0; k < 9; k++) { const a = rad(-180 + k * 22.5); d.poly([852 + Math.cos(a - 0.12) * 14, 586 + Math.sin(a - 0.12) * 14, 852 + Math.cos(a) * 21, 586 + Math.sin(a) * 21, 852 + Math.cos(a + 0.12) * 14, 586 + Math.sin(a + 0.12) * 14]); }
+  d.cut(() => { d.spath('M842 590 Q852 597 862 590', 1.6); });
 });
+const hog = (d, dx, step) => {
+  d.path(`M${830 + dx} 596 Q${828 + dx} 572 ${852 + dx} 569 Q${872 + dx} 569 ${877 + dx} 588 L${884 + dx} 592 L${876 + dx} 596 Z`);
+  d.cut(() => { for (let k = 0; k < 5; k++) d.line([836 + dx + k * 7, 592, 838 + dx + k * 7 + 4, 574 + Math.abs(k - 2) * 2], 1.6); d.circle(869 + dx, 584, 1.5); });
+  d.circle(885 + dx, 591, 2.2);
+  if (step) { d.line([838 + dx, 595, 835 + dx, 598.5], 3); d.line([866 + dx, 595, 869 + dx, 598.5], 3); }
+  else { d.line([840 + dx, 595, 841 + dx, 598.5], 3); d.line([864 + dx, 595, 863 + dx, 598.5], 3); }
+};
+S('hedgehog-up', (d) => hog(d, 0, 0));
+S('hedgehog-walk-1', (d) => hog(d, 14, 1));
+S('hedgehog-walk-2', (d) => hog(d, 28, 0));
 const cat = (d, x, k) => {
   const y = 646;
   d.path(`M${x - 17} ${y - 18} Q${x} ${y - 25} ${x + 12} ${y - 19} L${x + 14} ${y - 10} Q${x} ${y - 9} ${x - 15} ${y - 11} Z`);
