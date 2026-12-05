@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thermostat engine: every LCD segment</title>
+<style>
+  body { margin: 0; background: #1a1b18; color: #e3e5dc; font: 14px/1.45 Georgia, serif; }
+  main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+  h1 { font-weight: normal; font-size: 20px; margin: 0 0 4px; }
+  p { margin: 0 0 12px; color: #aeb2a4; }
+  canvas { width: 100%; max-width: 760px; display: block; border-radius: 50%; background: #a9b39a; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+  button { background: #2b2d27; color: #e8eadf; border: 1px solid #5b5f51; border-radius: 18px; padding: 8px 16px; font: inherit; min-height: 40px; }
+  #info, #over { font: 12px/1.5 ui-monospace, monospace; color: #a3a796; white-space: pre-wrap; }
+  a { color: #c9d48f; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Every segment</h1>
+  <p>The thermostat's LCD laid flat. All segments drawn at once ("all on"), as their faint ghost, or
+  one at a time. Real LCD segments sit in one layer of electrodes, so none may overlap: the list
+  under the picture names any pair that does. <a href="../index.html">Back to the thermostat</a></p>
+  <div class="row"><button id="all">All on</button><button id="ghost">Ghost only</button><button id="walk">One at a time</button></div>
+  <canvas id="c" width="1000" height="1000"></canvas>
+  <div id="info"></div>
+  <div id="over"></div>
+</main>
+<script type="module">
+import { createLCD, findOverlaps } from '../engine/lcd.js';
+import { SEGMENTS } from '../src/art.js';
+const lcd = createLCD({ segments: SEGMENTS, units: 1000, res: 1000 });
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+let mode = 'all', walk = 0, last = 0;
+function paint(canvas, alpha) {
+  // white-on-clear segment canvas -> dark segments on the panel colour
+  const t = document.createElement('canvas'); t.width = t.height = 1000;
+  const tg = t.getContext('2d'); tg.drawImage(canvas, 0, 0);
+  tg.globalCompositeOperation = 'source-in'; tg.fillStyle = `rgba(20,24,22,${alpha})`; tg.fillRect(0, 0, 1000, 1000);
+  g.drawImage(t, 0, 0);
+}
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
+  if (mode === 'walk' && Math.floor(now / 500) !== walk) { walk = Math.floor(now / 500); lcd.set([walk % lcd.count]); document.getElementById('info').textContent = `${walk % lcd.count + 1} / ${lcd.count}: ${SEGMENTS[walk % lcd.count].name}`; }
+  lcd.update(dt);
+  g.fillStyle = '#a9b39a'; g.fillRect(0, 0, 1000, 1000);
+  paint(lcd.ghost, mode === 'ghost' ? 0.25 : 0.08);
+  if (mode !== 'ghost') paint(lcd.on, 1);
+  requestAnimationFrame(frame);
+}
+document.getElementById('all').onclick = () => { mode = 'all'; lcd.set(SEGMENTS.map((s) => s.name)); info(); };
+document.getElementById('ghost').onclick = () => { mode = 'ghost'; lcd.set([]); };
+document.getElementById('walk').onclick = () => { mode = 'walk'; };
+function info() { document.getElementById('info').textContent = `${lcd.count} segments`; }
+lcd.set(SEGMENTS.map((s) => s.name)); lcd.settle(); info();
+const ov = findOverlaps(lcd, 4);
+document.getElementById('over').textContent = ov.length ? `Overlapping pairs (pixels at 1000 px):\n` + ov.map((o) => `${o.a} x ${o.b}: ${o.px}`).join('\n') : 'No segments overlap.';
+window.__overlaps = ov; window.__count = lcd.count;
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

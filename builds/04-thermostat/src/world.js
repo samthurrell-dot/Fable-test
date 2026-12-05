@@ -1,0 +1,164 @@
+// src/world.js
+// Which segments are on, from the set temperature (0..40 whole degrees), the way the dial was
+// last going (up: spring; down: autumn), the game tick (the LCD's own slow clock) and any secret
+// that is showing. Pure: the same inputs always give the same picture.
+import { DIGIT_PARTS, FLAKES, CLUSTERS } from './art.js';
+
+export const TICK = 0.38;          // seconds per LCD step (the figures move on this clock)
+
+// Eight secrets at exact values (hold the dial there) and one for a fast turn from 40 to 0
+export const SECRETS = [
+  { id: 'eight', at: 0, name: 'A figure of eight on the ice' },
+  { id: 'fish', at: 4, name: 'A fish under the ice at 4 °C' },
+  { id: 'hedgehog', at: 10, name: 'The hedgehog wakes up' },
+  { id: 'cat', at: 13, name: 'A black cat crosses at 13' },
+  { id: 'rainbow', at: 21, name: 'A rainbow at room temperature' },
+  { id: 'balloon', at: 30, name: 'A balloon drifts over' },
+  { id: 'heart', at: 37, name: 'A heartbeat at body heat' },
+  { id: 'shades', at: 40, name: 'The sun puts its shades on' },
+  { id: 'snap', at: null, name: 'Cold snap: 40 to 0 in two seconds' },
+];
+
+const band = (d, a, b) => d >= a && d <= b;
+
+// d: whole degrees; trend: +1 or -1; k: tick count; secret: id or null; secretK: ticks since it began;
+// mode: { set: bool (SET shows, blinking), auto: bool }
+export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mode = {} } = {}) {
+  const on = [];
+  const add = (...n) => on.push(...n);
+  // ---- the instrument
+  for (let i = 1; i <= d; i++) add('gauge-' + i);
+  const tens = Math.floor(d / 10), units = d % 10;
+  if (tens > 0) for (const c of DIGIT_PARTS[tens]) add('d1-' + c);
+  for (const c of DIGIT_PARTS[units]) add('d2-' + c);
+  add('degc');
+  if (mode.set && k % 2 === 0) add('label-set');
+  if (mode.auto) add('label-auto');
+  if (d <= 2) add('icon-frost');
+  if (d >= 33 && k % 2 === 0) add('icon-sun');
+
+  // ---- always there
+  add('ground-1', 'ground-1b', 'ground-2', 'ground-4', 'hill', 'house-walls', 'house-roof', 'house-chimney', 'house-door', 'house-windows', 'tree-trunk', 'tree-branches', 'pond');
+  add('ground-3');
+
+  // ---- weather
+  if (d <= 6) add('cloud-snow');
+  const flakes = Math.max(0, 16 - d * 3);          // 16 at 0, none from 6
+  FLAKES.forEach((_, i) => { if (i < flakes && (i + k) % 2 === 0) add('flake-' + (i + 1)); });
+  if (band(d, 7, 15)) {
+    add('cloud-rain');
+    if (band(d, 8, 14)) add(k % 2 ? 'rain-a' : 'rain-b');
+  }
+  const storm = band(d, 26, 28);
+  if (storm) { add('cloud-storm'); if (k % 2) add('rain-storm'); if (k % 5 === 2) add('lightning'); }
+  if (d >= 12) add('sun');
+  if (d >= 15) add('sun-eyes');
+  if (d >= 18) add('rays-a');
+  if (d >= 24) add(d >= 34 && k % 2 ? 'rays-c' : 'rays-b');
+  if (d >= 30 && d < 34) add('rays-c');
+  if (secret === 'shades') { const i = on.indexOf('sun-eyes'); if (i >= 0) on.splice(i, 1); add('sun-shades'); }
+  if (band(d, 5, 9)) add('geese-' + (1 + (k % 2)));
+  if (band(d, 18, 30)) add('swallow-' + (1 + (k % 3)));
+  if (secret === 'rainbow') add('rainbow');
+  if (secret === 'balloon') add('balloon-' + (1 + (Math.floor(secretK / 3) % 2)));
+
+  // ---- house
+  if (d <= 4) add('roof-snow');
+  if (d <= 12) add('house-curtains');
+  if (d <= 9) { const p = k % 4; for (let i = 1; i <= 3; i++) if (i <= p) add('smoke-' + i); }
+  if (d <= 4) for (let i = 1; i <= 4; i++) add('icicle-' + i);
+  if (d <= 1) for (let i = 1; i <= 4; i++) add('icicle-long-' + i);
+  if (band(d, 4, 6)) add(k % 2 ? 'drip-1' : 'drip-2');
+  if (d <= 5) add('hill-snow');
+  // a bird hops between its perches
+  if (band(d, 9, 33)) {
+    const perch = ['bird-roof', 'bird-chimney', 'bird-hill'][Math.floor(k / 4) % 3];
+    if (!(perch === 'bird-chimney' && d <= 9)) add(perch);
+  }
+
+  // ---- tree: buds, blossom, leaves cluster by cluster; turning down they fall
+  const n = CLUSTERS.length;
+  if (trend > 0) {
+    if (band(d, 6, 10)) for (let i = 1; i <= Math.min(n, (d - 5) * 2); i++) add('bud-' + i);
+    if (band(d, 9, 12)) for (let i = 1; i <= Math.min(n, (d - 8) * 2); i++) add('blossom-' + i);
+    const leaves = Math.max(0, Math.min(n, d - 12));
+    for (let i = 1; i <= leaves; i++) add('leaves-' + i);
+  } else {
+    // autumn: leaves thin out as it gets colder and drift down
+    const leaves = Math.max(0, Math.min(n, d - 6));
+    for (let i = 1; i <= leaves; i++) add('leaves-' + i);
+    if (band(d, 7, 16)) { add('fall-' + (1 + (k % 3)), 'fall-' + (4 + ((k + 1) % 3))); }
+  }
+  // summer fruit sits in the middle of the leaves
+  if (band(d, 22, 31)) for (let i = 1; i <= Math.min(4, d - 21); i++) add('apple-' + i);
+  if (d >= 37) { for (const i of [3, 6]) { const j = on.indexOf('leaves-' + i); if (j >= 0) on.splice(j, 1); } }
+  if (secret === 'hedgehog') add('hedgehog');
+
+  // ---- pond
+  if (d <= 4) add('ice');
+  if (band(d, 3, 4)) add('ice-crack');
+  if (d <= 2) {
+    if (secret === 'eight') { add('figure-eight', 'skater-' + (k % 2 ? 1 : 4)); }
+    else add('skater-' + (1 + (k % 6 < 4 ? k % 6 : 6 - (k % 6))));
+  }
+  if (secret === 'fish') add('fish-under-ice');
+  if (band(d, 5, 35)) add('ripple-' + (1 + (k % 3)));
+  if (band(d, 10, 26)) add('duck-' + (1 + (Math.floor(k / 2) % 2)));
+  if (band(d, 16, 30)) { const f = k % 7; if (f >= 1 && f <= 3) add('fish-' + f); }
+  if (band(d, 14, 34)) add('lilypad');
+  if (band(d, 20, 32)) add('frog');
+  if (d >= 38) { const i = on.indexOf('pond'); add('pond-dry'); if (i < 0) add('pond'); }
+  for (let i = 1; i <= 3; i++) {
+    if (band(d, 6, 36)) add('reed-' + i);
+    if (band(d, 13, 34)) add('reed-tall-' + i);
+    if (band(d, 18, 34)) add('cattail-' + i);
+  }
+  for (let i = 1; i <= 4; i++) if (band(d, 5 + i, 36)) add('tuft-' + i);
+
+  // ---- the person
+  add('person-head', 'person-body', 'person-legs', 'person-arm-left');
+  const rain = band(d, 8, 14);
+  if (d <= 7) { add('person-scarf'); add(k % 2 ? 'scarf-tail-1' : 'scarf-tail-2'); }
+  if (rain) add('person-arm-up', 'umbrella', 'umbrella-handle'); else add('person-arm-down');
+  if (d >= 24) add('person-shades');
+  if (band(d, 28, 34)) {
+    add('ice-cone');
+    const st = d - 28;                       // 0..6
+    if (st <= 1) add('ice-scoop-top');
+    if (st <= 3) add('ice-scoop-base');
+    if (st === 1) add('ice-drip-1');
+    if (st === 2) add('ice-drip-1', 'ice-drip-2');
+    if (st === 3) add(k % 2 ? 'ice-drip-2' : 'ice-drop');
+    if (st >= 4) add('ice-puddle');
+  }
+  if (d >= 35) add(k % 2 ? 'sweat-1' : 'sweat-2');
+  if (d >= 36) { add('fan'); if (k % 2) add('fan-wave'); }
+  if (secret === 'heart') { add('heart'); if (k % 2) add('heart-beat'); }
+
+  // ---- flowers (each bed a degree behind the last)
+  for (let i = 0; i < 3; i++) {
+    const s = d - (12 + i), f = `flower-${i + 1}-`;
+    if (s < 0 || s > 23) continue;
+    add(f + 'leaves');
+    if (s >= 2) add(f + 'stem');
+    if (s >= 2 && s <= 18) add(f + 'bud');
+    if (s >= 4 && s <= 18) add(f + 'petals');
+    if (s >= 19) add(f + 'droop');
+  }
+
+  // ---- the right front: snowman, parasol, cactus
+  if (d <= 6) add('snow-base');
+  if (d <= 5) add('snow-middle', 'snow-arms');
+  if (d <= 4) add('snow-head', 'snow-nose');
+  if (d <= 4) add(secret === 'snap' ? 'snow-shades' : 'snow-eyes');
+  if (d <= 3) add('snow-hat');
+  if (band(d, 5, 7)) add('snow-puddle');
+  if (band(d, 26, 36)) add('parasol', 'parasol-pole', 'deckchair');
+  if (d >= 36) add('cactus');
+  if (d === 38) add('cactus-bud');
+  if (d >= 39) add('cactus-flower');
+
+  // ---- the black cat walks across
+  if (secret === 'cat') { const p = secretK % 4; if (p < 3) add('cat-' + (p + 1)); }
+  return [...new Set(on)];
+}

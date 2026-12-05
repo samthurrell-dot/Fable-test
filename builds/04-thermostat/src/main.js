@@ -1,0 +1,253 @@
+// src/main.js
+// The thermostat: the dial, the year that turns by itself when nobody touches it, the LCD world,
+// the secrets, the camera and the frame budget.
+//   ?t=<seconds>   freeze at that moment of the year (no input, LCD settled)
+//   ?temp=<0..40>  hold the dial at that temperature
+//   ?view=front|angle|close
+//   ?secret=<id>   show a secret (for stills)
+import { createLCD } from '../engine/lcd.js';
+import { SEGMENTS, GAUGE, drawPrint } from './art.js';
+import { segmentsOn, SECRETS, TICK } from './world.js';
+import { createRenderer } from './render.js';
+import { DEVICE } from './shaders.js';
+import { createSound } from './sound.js';
+
+const q = new URLSearchParams(location.search);
+const FIXED_T = q.has('t') ? parseFloat(q.get('t')) : null;
+const FIXED_TEMP = q.has('temp') ? Math.max(0, Math.min(40, parseFloat(q.get('temp')))) : null;
+const VIEW = q.get('view') || 'front';
+const FORCE_SECRET = q.get('secret');
+const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
+
+// ---- timings and feel
+const YEAR = 64;               // seconds for the idle dial to go round the year (0 -> 40 -> 0)
+const IDLE_WAIT = 6;           // seconds of no input before the year turns by itself again
+const SET_SHOW = 3;            // SET blinks this long after a turn
+const DWELL = 0.7;             // hold on a secret's value this long to see it
+const SNAP_TIME = 2.0;         // 40 -> 0 within this many seconds: the cold snap
+const DEG_PER_TURN = 40 / ((GAUGE.sweep * Math.PI) / 180);   // degrees C per radian of ring
+
+const VIEWS = {
+  front: { yaw: -9, pitch: 6, target: [0, 0, 0.15], radius: 1.18, fov: 24 },
+  angle: { yaw: -40, pitch: 17, target: [0.05, 0, 0.15], radius: 1.2, fov: 24 },
+  close: { yaw: -6, pitch: 5, target: [0.0, 0.06, 0.26], radius: 0.56, fov: 24 },
+};
+const KEY = normalize([-0.55, 0.62, 0.56]);
+
+function normalize(v) { const l = Math.hypot(...v); return v.map((x) => x / l); }
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+// ---- set up
+const canvas = document.getElementById('c');
+const R = createRenderer(canvas);
+const lcd = createLCD({ segments: SEGMENTS, units: 1000, res: PHONE ? 1024 : 1536 });
+R.upload('ghost', lcd.ghost);
+{
+  const size = PHONE ? 1024 : 1536;
+  const pc = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(size, size) : Object.assign(document.createElement('canvas'), { width: size, height: size });
+  drawPrint(pc.getContext('2d'), size, { faceR: DEVICE.ringIn, lcdR: DEVICE.lcdR });
+  R.upload('print', pc);
+}
+const sound = createSound();
+
+// ---- the dial
+const dial = {
+  T: 12, target: 12, vel: 0,       // degrees C (continuous), where it is heading, speed
+  d: 12, trend: 1,                 // whole degrees shown, which way it last went
+  user: false, lastInput: -1e9, setUntil: -1e9,
+  phase: 0,                        // idle year phase (radians)
+  dwell: 0, secret: null, secretStart: 0, last40: -1e9, snapUntil: -1e9,
+};
+const yearT = (ph) => 20 - 20 * Math.cos(ph);
+// start the year just into spring, rising
+dial.phase = Math.acos((20 - 9) / 20);
+dial.T = dial.target = yearT(dial.phase); dial.d = Math.round(dial.T);
+
+const found = new Set(JSON.parse(localStorage.getItem('thermostat-secrets') || '[]'));
+
+// ---- camera
+const cam = { yaw: VIEWS[VIEW]?.yaw ?? -9, pitch: VIEWS[VIEW]?.pitch ?? 6, px: 0, py: 0, ppx: 0, ppy: 0 };
+function camera(aspect) {
+  const v = VIEWS[VIEW] || VIEWS.front;
+  const fov = (v.fov * Math.PI) / 180, tanHalf = Math.tan(fov / 2);
+  const fit = aspect < 1 ? 0.9 * aspect : 0.84;      // share of the short side the device fills
+  const D = v.radius / (tanHalf * fit);
+  const yaw = ((v.yaw + cam.ppx * 2.4) * Math.PI) / 180, pitch = ((v.pitch - cam.ppy * 1.8) * Math.PI) / 180;
+  const t = v.target;
+  const pos = [t[0] + D * Math.sin(yaw) * Math.cos(pitch), t[1] + D * Math.sin(pitch), t[2] + D * Math.cos(yaw) * Math.cos(pitch)];
+  const z = normalize([t[0] - pos[0], t[1] - pos[1], t[2] - pos[2]]);
+  const x = normalize(cross(z, [0, 1, 0])), y = cross(x, z);
+  return { pos, x, y, z, tanHalf, aspect };
+}
+function project(c, p) {
+  const v = [p[0] - c.pos[0], p[1] - c.pos[1], p[2] - c.pos[2]];
+  const X = v[0] * c.x[0] + v[1] * c.x[1] + v[2] * c.x[2], Y = v[0] * c.y[0] + v[1] * c.y[1] + v[2] * c.y[2], Z = v[0] * c.z[0] + v[1] * c.z[1] + v[2] * c.z[2];
+  const nx = X / (Z * c.tanHalf * c.aspect), ny = Y / (Z * c.tanHalf);
+  return [(nx * 0.5 + 0.5) * innerWidth, (0.5 - ny * 0.5) * innerHeight];
+}
+
+// ---- input: drag round the ring, wheel, arrow keys
+let drag = null;
+function touchInput() {
+  const now = performance.now() / 1000;
+  if (!dial.user || now - dial.lastInput > IDLE_WAIT) sound.chirp();
+  dial.user = true; dial.lastInput = now; dial.setUntil = now + SET_SHOW;
+}
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  const c = camera(innerWidth / innerHeight);
+  const [cx, cy] = project(c, [0, 0, DEVICE.ringTop]);
+  drag = { id: e.pointerId, cx, cy, a: Math.atan2(e.clientY - cy, e.clientX - cx) };
+  touchInput();
+  dial.target = dial.T;
+});
+canvas.addEventListener('pointermove', (e) => {
+  cam.px = (e.clientX / innerWidth - 0.5) * 2; cam.py = (e.clientY / innerHeight - 0.5) * 2;
+  if (!drag || e.pointerId !== drag.id) return;
+  const a = Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx);
+  let da = a - drag.a; da = Math.atan2(Math.sin(da), Math.cos(da));
+  // near the middle the angle swings wildly: count less of it there
+  const rr = Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy);
+  da *= clamp((rr - 12) / 40, 0, 1);
+  drag.a = a;
+  dial.target = clamp(dial.target + da * DEG_PER_TURN, 0, 40);
+  touchInput();
+});
+const endDrag = (e) => { if (drag && e.pointerId === drag.id) { drag = null; dial.target = Math.round(dial.target); } };
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  touchInput();
+  dial.target = clamp(Math.round(dial.target) + (e.deltaY < 0 ? 1 : -1), 0, 40);
+}, { passive: false });
+addEventListener('keydown', (e) => {
+  const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 5, PageDown: -5 }[e.key];
+  if (step) { e.preventDefault(); touchInput(); dial.target = clamp(Math.round(dial.target) + step, 0, 40); }
+  else if (e.key === 'Home') { touchInput(); dial.target = 0; }
+  else if (e.key === 'End') { touchInput(); dial.target = 40; }
+});
+
+// ---- UI
+const soundBtn = document.getElementById('sound');
+soundBtn.addEventListener('click', () => { const on = sound.toggle(); soundBtn.textContent = on ? 'Sound on' : 'Enable sound'; soundBtn.setAttribute('aria-pressed', on); });
+const listBtn = document.getElementById('found'), list = document.getElementById('list');
+function renderList() {
+  listBtn.textContent = `Secrets ${found.size} of ${SECRETS.length}`;
+  list.innerHTML = SECRETS.map((s) => `<li class="${found.has(s.id) ? 'got' : ''}">${found.has(s.id) ? s.name : s.at === null ? 'A fast turn…' : 'Something at ' + s.at + ' °C?'}</li>`).join('');
+}
+listBtn.addEventListener('click', () => { list.hidden = !list.hidden; listBtn.setAttribute('aria-expanded', !list.hidden); });
+renderList();
+function discover(s) {
+  if (found.has(s.id)) return;
+  found.add(s.id);
+  localStorage.setItem('thermostat-secrets', JSON.stringify([...found]));
+  renderList();
+  listBtn.classList.remove('flash'); void listBtn.offsetWidth; listBtn.classList.add('flash');
+  sound.tune(found.size === SECRETS.length ? 'all' : s.id === 'snap' ? 'snap' : 'secret');
+}
+
+// ---- the dial's motion and the year
+function stepDial(dt, now) {
+  const idle = FIXED_TEMP === null && (!dial.user || now - dial.lastInput > IDLE_WAIT) && !drag;
+  if (idle && dial.user) {
+    // hand back to the year from where the dial is, going the same way
+    const c = clamp((20 - dial.T) / 20, -1, 1), a = Math.acos(c);
+    dial.phase = dial.trend >= 0 ? a : Math.PI * 2 - a;
+    dial.user = false;
+  }
+  if (FIXED_TEMP !== null) dial.target = FIXED_TEMP;
+  else if (idle) {
+    dial.phase = (dial.phase + (dt * Math.PI * 2) / YEAR) % (Math.PI * 2);
+    dial.target = yearT(dial.phase);
+  }
+  // the ring follows the hand with a little weight, and settles into its detents
+  const k = drag || idle ? 60 : 160, damp = 2 * Math.sqrt(k);
+  let goal = dial.target;
+  if (!drag && !idle) goal = Math.round(goal);
+  const acc = k * (goal - dial.T) - damp * dial.vel;
+  dial.vel += acc * dt; dial.T += dial.vel * dt;
+  if (idle) { dial.T = dial.target; dial.vel = 0; }
+  dial.T = clamp(dial.T, 0, 40);
+  const nd = clamp(Math.round(dial.T), 0, 40);
+  if (nd !== dial.d) {
+    dial.trend = nd > dial.d ? 1 : -1;
+    if (!idle) sound.click(Math.min(1, Math.abs(dial.vel) / 30));
+    dial.d = nd;
+    dial.dwell = 0;
+    if (dial.secret && dial.secret !== 'snap') dial.secret = null;
+    if (dial.user && nd === 40) dial.last40 = now;
+    if (dial.user && nd === 0 && now - dial.last40 < SNAP_TIME) {
+      dial.secret = 'snap'; dial.secretStart = now; dial.snapUntil = now + 9;
+      discover(SECRETS.find((s) => s.id === 'snap'));
+    }
+  }
+  if (dial.secret === 'snap' && (now > dial.snapUntil || dial.d > 4)) dial.secret = null;
+  // secrets at exact values: hold the ring there
+  if (dial.user && !idle && Math.abs(dial.T - dial.d) < 0.2 && dial.secret !== 'snap') {
+    dial.dwell += dt;
+    const s = SECRETS.find((x) => x.at === dial.d);
+    if (s && dial.dwell > DWELL && dial.secret !== s.id) { dial.secret = s.id; dial.secretStart = now; discover(s); }
+  }
+  return idle;
+}
+
+// ---- frame loop
+let SCALE = PHONE ? 0.7 : 1, lastNow = 0, ema = 1 / 60, goodFor = 0, lastSig = '', shown = false;
+const loadEl = document.getElementById('load');
+function resize() {
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; lastSig = ''; }
+}
+addEventListener('resize', resize);
+resize();
+
+function frame(ms) {
+  const now = FIXED_T !== null ? FIXED_T : ms / 1000;
+  const dt = FIXED_T !== null ? 1 / 60 : Math.min(0.1, now - lastNow || 1 / 60);
+  lastNow = now;
+  let idle;
+  if (FIXED_T !== null) {
+    // a still: put the year at that time and let everything settle
+    dial.phase = (Math.acos((20 - 9) / 20) + (FIXED_T * Math.PI * 2) / YEAR) % (Math.PI * 2);
+    const T = FIXED_TEMP !== null ? FIXED_TEMP : yearT(dial.phase);
+    dial.trend = FIXED_TEMP !== null ? 1 : Math.sin(dial.phase) >= 0 ? 1 : -1;
+    dial.T = T; dial.d = Math.round(T); idle = FIXED_TEMP === null;
+  } else idle = stepDial(dt, now);
+  const k = Math.floor(now / TICK);
+  const secret = FORCE_SECRET || dial.secret;
+  const secretK = Math.floor((now - (FORCE_SECRET ? 0 : dial.secretStart)) / TICK);
+  lcd.set(segmentsOn(dial.d, { trend: dial.trend, k, secret, secretK, mode: { auto: idle, set: now < dial.setUntil } }));
+  if (FIXED_T !== null) lcd.settle();
+  const lcdChanged = lcd.update(dt);
+  if (lcdChanged) R.upload('on', lcd.on);
+
+  // camera eases toward the pointer (a small parallax: the reflections slide)
+  const e = 1 - Math.exp(-dt * 3);
+  cam.ppx += (cam.px - cam.ppx) * e; cam.ppy += (cam.py - cam.ppy) * e;
+  const aspect = innerWidth / innerHeight;
+  const c = camera(aspect);
+  const pointer = -((GAUGE.start + (dial.T / 40) * GAUGE.sweep) * Math.PI) / 180;
+  const ring = pointer + (GAUGE.start * Math.PI) / 180;
+  const sig = [c.pos.map((v) => v.toFixed(4)).join(), dial.T.toFixed(4), canvas.width, canvas.height, SCALE.toFixed(2)].join('|');
+  const moving = sig !== lastSig;
+  if (moving || lcdChanged) {
+    const t0 = performance.now();
+    R.draw({ cam: c, ring, pointer, key: KEY, time: now, exposure: 1.0, scale: FIXED_T !== null ? 1 : SCALE });
+    lastSig = sig;
+    // adaptive resolution from the time between frames while drawing every frame
+    if (FIXED_T === null) {
+      // one-off stalls (an LCD upload, a tab switch) are ignored; only a steady slow rate counts
+      if (dt < 0.06) ema = ema * 0.94 + dt * 0.06;
+      if (ema > 1 / 36 && SCALE > 0.55) { SCALE = Math.max(0.55, SCALE * 0.93); ema = 1 / 48; goodFor = 0; }
+      else if (ema < 1 / 50) { goodFor += dt; if (goodFor > 1.5 && SCALE < 1) { SCALE = Math.min(1, SCALE * 1.06); goodFor = 0; } }
+    }
+    window.__k.drawMs = performance.now() - t0;
+  }
+  if (!shown) { shown = true; loadEl.remove(); }
+  requestAnimationFrame(frame);
+}
+window.__k = { dial, lcd, cam, get scale() { return SCALE; }, set scale(v) { SCALE = v; }, segmentsOn, found };
+requestAnimationFrame(frame);

@@ -1,0 +1,34 @@
+# 04 The thermostat: rounds
+
+## Rules of the medium (decided before code)
+- **Segments**: black shapes that are only on or off, each fixed in one place. No moving, no
+  scaling, no in-between states. Motion is one figure going off as the next comes on.
+- **Edges**: crisp, drawn once in code; bold lines (6-9 units in a 1000-unit panel), round ends,
+  cut gaps of 4 units or more between the parts of a figure.
+- **One layer**: real segments are one layer of electrodes, so no two may overlap. A checker
+  (`findOverlaps` in `engine/lcd.js`, shown on `demo/segments.html`) lists any pair that does.
+- **Colour**: grey-green reflective backplane, near-black segments; a segment's shadow falls on
+  the reflector about half a millimetre behind, offset away from the window light; the segments
+  that are off show as faint ghosts, more so at a slant; the polariser drifts yellow toward the edge
+  and as the view slants; contrast drops at a slant.
+- **Time**: a segment takes about 90 ms to go dark and a little longer to clear. The figures
+  move on the panel's own slow clock (one step every 0.38 s).
+- **The object**: a photograph: brushed steel ring turned on a lathe (highlights stretch across the
+  grooves), knurled grip, white wall plate, glass with a faint sheen, smudge and dust, painted
+  plaster wall with a soft shadow, window light from the upper left.
+
+## v1
+- 250 segments in a round panel: a 40-step dial bar, two seven-segment digits, °C, SET (blinks
+  after a turn), AUTO (the year turning by itself), frost and sun icons, and the world: a house with
+  smoke, curtains, icicles (two lengths), drips and roof snow; a hill with a snow cap; a tree whose
+  eight clusters go bud, blossom, leaves (and drop leaves when the dial goes down: autumn); apples;
+  a pond with ice, a crack, a skater in four poses, ripples, two duck places, a jumping fish, a lily
+  pad and frog, reeds and cattails, and dry cracks at 38+; a person with scarf, umbrella, shades, an
+  ice cream that melts in five stages, sweat and a fan; three flower beds in five stages; a snowman
+  that melts part by part; parasol and deckchair; a cactus that flowers; snow, rain, a storm, a sun
+  with three sets of rays, geese, swallows, a bird that hops between three perches.
+- Nine secrets: eight at exact values held for 0.7 s (0, 4, 10, 13, 21, 30, 37, 40) and a cold snap
+  for 40 to 0 inside two seconds. Found ones are kept in the browser and listed.
+- With no input the year turns (0 to 40 and back in 64 s); hands back to the year 6 s after input.
+- Render: one ray-marched pass (revolved profile) plus a finishing pass; wall paint baked once.
+  About 57 fps at 1920x1080 on the Intel UHD 615 at full scale.

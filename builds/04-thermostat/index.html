@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The thermostat</title>
+<meta name="description" content="A round thermostat on a wall whose face is a 1980s LCD. Turn the ring from 0 to 40 °C and a little world of segments lives through the year.">
+<meta property="og:title" content="The thermostat">
+<meta property="og:description" content="Turn the ring from 0 to 40 °C and a little world of LCD segments lives through the year. Nine secrets.">
+<meta property="og:image" content="share/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="share/icon.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #8f8b84; overflow: hidden; }
+  body { font: 15px/1.4 "Helvetica Neue", Arial, sans-serif; color: #2c2a26; -webkit-font-smoothing: antialiased; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #c:active { cursor: grabbing; }
+  .title { position: fixed; left: 22px; top: 18px; pointer-events: none; }
+  .title h1 { margin: 0; font-weight: 500; font-size: 18px; letter-spacing: .01em; color: #2e2c28; }
+  .title p { margin: 3px 0 0; font-size: 13.5px; color: #56524b; }
+  button { font: inherit; font-size: 13.5px; color: #2e2c28; background: rgba(250,248,243,.55); border: 1px solid rgba(46,44,40,.22);
+    border-radius: 999px; padding: 8px 15px; cursor: pointer; min-height: 40px; }
+  button:hover { background: rgba(250,248,243,.8); }
+  button:focus-visible { outline: 2px solid #3d6b5a; outline-offset: 2px; }
+  #sound { position: fixed; right: 18px; top: 16px; }
+  .secrets { position: fixed; left: 18px; bottom: max(16px, env(safe-area-inset-bottom)); max-width: min(330px, 80vw); }
+  #list { margin: 0 0 8px; padding: 10px 14px 10px 30px; background: rgba(250,248,243,.82); border-radius: 12px; font-size: 13px; color: #6d685f; }
+  #list li { margin: 2px 0; }
+  #list li.got { color: #22201c; }
+  #found.flash { animation: flash 1.4s ease-out; }
+  @keyframes flash { 0% { background: #f3e7a8; } 100% { background: rgba(250,248,243,.55); } }
+  #load { position: fixed; inset: 0; display: grid; place-items: center; color: #4c4842; pointer-events: none; }
+  .hint-touch { display: none; }
+  @media (pointer: coarse) { .hint-mouse { display: none; } .hint-touch { display: inline; } }
+  @media (max-width: 520px) {
+    .title { left: 14px; top: 12px; } .title h1 { font-size: 16px; } .title p { font-size: 12.5px; max-width: 60vw; }
+    #sound { right: 12px; top: 10px; font-size: 13px; padding: 7px 12px; }
+    .secrets { left: 12px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A round thermostat with an LCD face. Turn the ring to change the temperature." role="img"></canvas>
+<div class="title">
+  <h1>The thermostat</h1>
+  <p><span class="hint-mouse">Drag round the ring, scroll or use the arrow keys. Nine secrets.</span><span class="hint-touch">Drag round the ring to turn it. Nine secrets.</span></p>
+</div>
+<button id="sound" aria-pressed="false">Enable sound</button>
+<div class="secrets">
+  <ol id="list" hidden></ol>
+  <button id="found" aria-expanded="false">Secrets 0 of 9</button>
+</div>
+<div id="load">Warming up…</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
