@@ -252,6 +252,7 @@ export async function createRenderer(canvas) {
     get busy() { return !!job; }, get shown() { return shown; }, get setReady() { return setPasses >= SET_PASSES; }, get setProgress() { return (setPasses * SET_SLICES + setSlice) / (SET_PASSES * SET_SLICES); },
     get size() { return [W, H]; },
     ready: (shape) => !!clayProgs[SHAPES[shape]], get jobReady() { return !job || !!clayProgs[job.u.uShape]; }, get clayReady() { return clayProgs.filter(Boolean).length; }, get failed() { return clayFailed; },
-    finish: () => { const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); },
+    // wait for the graphics chip (read one pixel of the screen: a float target cannot be read as bytes)
+    finish: () => { const px = new Uint8Array(4); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); },
   };
 }

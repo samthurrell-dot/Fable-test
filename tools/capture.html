@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>capture</title>
+<!-- Loads a build in a frame, runs its __sheet test handle, and posts the picture to a
+     receiver on localhost:8614 (tools/receive.py). For headless runs on this PC.
+     ?b=<build>&q=<query for the build>&t=3,6.2&cols=2&crop=x,y,w,h&name=out -->
+<body style="margin:0;background:#000">
+<iframe id="f" style="border:0;width:100vw;height:100vh"></iframe>
+<script>
+const Q = new URLSearchParams(location.search);
+const f = document.getElementById('f');
+f.src = `../builds/${Q.get('b')}/?${Q.get('q') || ''}`;
+const post = (ext, body) => fetch(`http://localhost:8614/${Q.get('name') || 'out'}.${ext}`, { method: 'POST', body });
+// if nothing has come back in time, say what the page shows
+setTimeout(() => { try { const d = f.contentDocument; post('txt', 'timeout: ' + (d.getElementById('loading')?.textContent || '') + ' | ' + (d.getElementById('error')?.textContent || '') + ' | ' + JSON.stringify(f.contentWindow.__compileMs || {})); } catch (e) { post('txt', 'timeout ' + e); } }, (+(Q.get('wait') || 120)) * 1000);
+f.onload = async () => {
+  const w = f.contentWindow;
+  w.addEventListener('error', (e) => post('txt', 'error: ' + e.message + ' ' + e.filename + ':' + e.lineno));
+  w.addEventListener('unhandledrejection', (e) => post('txt', 'rejection: ' + (e.reason && e.reason.stack || e.reason)));
+  while (!w.__sheet) await new Promise((r) => setTimeout(r, 200));
+  try {
+    if (Q.get('fn')) { await post('txt', await w[Q.get('fn')]()); return; }
+    const url = await w.__sheet(Q.get('t').split(',').map(Number), +(Q.get('cols') || 2), Q.get('crop') ? Q.get('crop').split(',').map(Number) : null);
+    await fetch(`http://localhost:8614/${Q.get('name') || 'out'}.png`, { method: 'POST', body: url });
+  } catch (e) {
+    await fetch(`http://localhost:8614/${Q.get('name') || 'out'}.txt`, { method: 'POST', body: String(e.stack || e) });
+  }
+};
+</script>

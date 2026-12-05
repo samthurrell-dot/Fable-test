@@ -17,8 +17,12 @@ let renderer = null;
 const sound = createSound();
 
 let filmT = FIX_T ?? 0, paused = FIX_T != null, lastNow = performance.now();
-let scale = FIX_SCALE || (matchMedia('(pointer: coarse)').matches ? 0.4 : 0.5);
-let lastShown = -1, frameMs = 16;
+// (a touch screen alone does not make a phone: this PC has one; a phone is touch and small)
+const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700;
+let scale = FIX_SCALE || (PHONE ? 0.4 : 0.5);
+let lastShown = -1, frameMs = 16, testHold = false;
+let shownTotal = 0, picStart = -1, picMs = 0, picCount = 0, lastAdapt = 0, adapts = 0;
+const MAX_SCALE = PHONE ? 0.6 : 1;
 
 function showError(e) {
   console.error(e);
@@ -40,7 +44,7 @@ function layout() {
   if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
   let iw = Math.round(cw * scale), ih = Math.round(ch * scale);
   if (iw > 1920) { ih = Math.round(ih * 1920 / iw); iw = 1920; }
-  if (renderer && renderer.resize(Math.max(320, iw) & ~1, Math.max(180, ih) & ~1)) { lastShown = -1; $('loading').hidden = false; }
+  if (renderer && renderer.resize(Math.max(320, iw) & ~1, Math.max(180, ih) & ~1)) lastShown = -1;
 }
 addEventListener('resize', layout);
 
@@ -124,7 +128,7 @@ function loop(now) {
   lastNow = now;
   frameMs = frameMs * 0.9 + dt * 1000 * 0.1;
   if (!paused) filmT = (filmT + dt) % LENGTH;
-  if (!renderer) return;
+  if (!renderer || testHold) return;
 
   // the still set, drawn a few times at the start and added up
   if (!renderer.setReady) {
@@ -133,6 +137,16 @@ function loop(now) {
     if (renderer.setReady) document.body.classList.add('ready');
     return;
   }
+  // resolution follows the machine: a picture should take no more than a twelfth of a second
+  if (renderer.busy && picStart < 0) picStart = now;
+  if (!FIX_SCALE && now - lastAdapt > 2500 && picCount >= 6) {
+    const avg = picMs / picCount;
+    // too slow: pictures late, or the page itself stutters. Room to spare: pictures on time and frames smooth
+    const next = (avg > 95 || frameMs > 34) ? scale * 0.82 : (avg < 75 && frameMs < 19 ? scale * 1.15 : scale);
+    const clamped = Math.max(0.25, Math.min(MAX_SCALE, next));
+    if (Math.abs(clamped - scale) > 0.01 && adapts < 6) { scale = clamped; adapts++; layout(); }
+    lastAdapt = now; picMs = 0; picCount = 0;
+  }
   const want = picture(filmT);
   // a picture still waiting for its clay's program gives way to the one wanted now
   if ((!renderer.busy || !renderer.jobReady) && renderer.shown !== want) renderer.startPicture(pose(want), want);
@@ -140,10 +154,11 @@ function loop(now) {
     if (renderer.failed) { showError(renderer.failed); return; }
     $('loading').hidden = false; $('loading').textContent = 'Mixing the clay…';
   } else if (!$('loading').hidden && renderer.jobReady) $('loading').hidden = true;
-  // a picture takes four slices; draw as many slices this frame as keep up with 12 pictures a second
-  const per = frameMs > 30 ? 4 : 2;
+  // a picture is eight slices; draw enough each frame to keep up with 12 pictures a second
+  const per = frameMs > 30 ? 4 : 3;
   for (let i = 0; i < per && renderer.busy; i++) renderer.clayStep();
   const shown = renderer.shown;
+  if (!renderer.busy && picStart >= 0) { picMs += now - picStart; picCount++; picStart = -1; }
   if (shown !== lastShown && shown >= 0) {
     const p = pose(shown);
     markShot(p.shot, shown);
@@ -152,11 +167,11 @@ function loop(now) {
       let k = lastShown < 0 ? shown : (lastShown + 1) % PICTURES, guard = 0;
       while (guard++ < 12) { for (const c of cues(k)) sound.cue(c); if (k === shown) break; k = (k + 1) % PICTURES; }
     }
-    lastShown = shown;
+    lastShown = shown; shownTotal++;
     $('playhead').style.width = `${((shown + 1) / PICTURES) * 100}%`;
   }
   renderer.present(canvas.width, canvas.height);
-  if (SHOW_STATS) { $('stats').hidden = false; $('stats').textContent = `${frameMs.toFixed(1)} ms · ${renderer.size.join('×')} · picture ${shown}`; }
+  if (SHOW_STATS) { $('stats').hidden = false; $('stats').textContent = `${frameMs.toFixed(1)} ms · ${renderer.size.join('×')} · scale ${scale.toFixed(2)} · picture ${shown}`; }
 }
 
 // test handle: draw picture n now, all slices, however slow the page is
@@ -174,6 +189,57 @@ window.__pose = pose;
 // test handle: lay out the whole set now (a hidden page gets no animation frames)
 window.__set = () => { while (!renderer.setReady) { renderer.setStep(); renderer.finish(); } document.body.classList.add('ready'); return renderer.size; };
 window.__r = () => renderer;
+// test handle: let the film play live for a while, then report how it kept up
+window.__live = async (secs = 20) => {
+  while (!renderer || !renderer.setReady || renderer.clayReady < 6) await new Promise((r) => setTimeout(r, 200));
+  const log = []; const t0 = performance.now(), c0 = shownTotal, p0 = [picMs, picCount];
+  while (performance.now() - t0 < secs * 1000) {
+    await new Promise((r) => setTimeout(r, 100));
+    if (log.length < 40 && Math.round((performance.now() - t0) / 1000) > log.length / 2) log.push(`${frameMs.toFixed(0)}ms s${scale.toFixed(2)}`);
+  }
+  return JSON.stringify({ size: renderer.size, scale, frameMs, picturesPerSec: (shownTotal - c0) / secs, clay: renderer.clayReady, log: log.join(' ') });
+};
+// test handle: how long one slice of the set and of the clay take at this size (ms, longest)
+window.__slices = async (times = [3, 6.2, 9.6, 11.6]) => {
+  while (!renderer || renderer.clayReady < 6) await new Promise((r) => setTimeout(r, 200));
+  testHold = true;
+  const [w0, h0] = renderer.size; renderer.resize(w0 + 2, h0); // lay the set out again, timed
+  const res = { size: renderer.size, set: 0, clay: {} };
+  while (!renderer.setReady) { const t0 = performance.now(); renderer.setStep(); renderer.finish(); res.set = Math.max(res.set, performance.now() - t0); await breathe(); }
+  for (const t of times) {
+    const n = picture(t); let worst = 0, all = 0;
+    renderer.startPicture(pose(n), n);
+    while (renderer.busy) { const t0 = performance.now(); renderer.clayStep(); renderer.finish(); const d = performance.now() - t0; worst = Math.max(worst, d); all += d; await breathe(); }
+    res.clay[pose(n).shot] = [Math.round(worst), Math.round(all)];
+  }
+  res.set = Math.round(res.set);
+  return JSON.stringify(res);
+};
+// test handle: wait for every program, lay out the set, then make a sheet of stills (cols
+// across; crop = [x, y, w, h] in canvas pixels: use scale=1 so the canvas is the picture). It gives the browser a
+// moment between draws so the graphics chip is never kept busy for long.
+const breathe = () => new Promise((r) => setTimeout(r, 30));
+window.__sheet = async (times, cols = 3, crop = null) => {
+  while (!renderer || renderer.clayReady < 6) await new Promise((r) => setTimeout(r, 200));
+  testHold = true;
+  while (!renderer.setReady) { renderer.setStep(); renderer.finish(); await breathe(); }
+  document.body.classList.add('ready');
+  const [W, H] = renderer.size, src = renderer.gl.canvas;
+  const cw = crop ? crop[2] : (cols > 1 ? W / 2 | 0 : W), ch = crop ? crop[3] : (cols > 1 ? H / 2 | 0 : H);
+  const sheet = document.createElement('canvas'); sheet.width = cw * cols; sheet.height = ch * Math.ceil(times.length / cols);
+  const g = sheet.getContext('2d');
+  for (let i = 0; i < times.length; i++) {
+    const t = times[i], n = picture(t);
+    renderer.startPicture(pose(n), n);
+    while (renderer.busy) { renderer.clayStep(); renderer.finish(); await breathe(); }
+    renderer.present(src.width, src.height);
+    const x = (i % cols) * cw, y = Math.floor(i / cols) * ch;
+    if (crop) g.drawImage(src, crop[0], crop[1], crop[2], crop[3], x, y, cw, ch); else g.drawImage(src, x, y, cw, ch);
+    g.fillStyle = '#fff'; g.font = '14px sans-serif'; g.fillText(`${t}s ${pose(n).shot}`, x + 6, y + 16);
+  }
+  paused = true;
+  return sheet.toDataURL('image/png');
+};
 window.__bench = (n = 4) => {
   const t0 = performance.now();
   for (let i = 0; i < n; i++) { const k = (i * 37) % PICTURES; if (!renderer.ready(pose(k).shape)) continue; renderer.startPicture(pose(k), k); while (renderer.busy) renderer.clayStep(); renderer.finish(); }

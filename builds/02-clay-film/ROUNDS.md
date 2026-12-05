@@ -15,3 +15,21 @@ program per clay shape; one call of the clay function per program (march, normal
 thinness and shadow run as phases of one loop); programs built in the background with
 KHR_parallel_shader_compile; every draw split into slices of rows. Compile is now 2–6 s per shape,
 with only the first shape needed before the film starts.
+
+## Round 1
+Weakest three, from close crops at full size:
+1. **The lens blur showed rings of copies** (a 48-sample spiral spread over 44 pixels). Now each
+   pixel turns the spiral by interleaved gradient noise and the finish smooths the half-size blur
+   with nine taps: soft, even bokeh with no pattern.
+2. **Cracks covered every surface like crazed glaze**, and there were too many white specks. Cracks
+   now only show in the tightest part of a bend, and only in some bends; none on the rolled coil,
+   whose joins are not bends (this also removed a dotted seam where the snail's shell meets its
+   foot). Specks cut to a few.
+3. **Marbling read as flat patches.** Now long thin streaks of cream and teal bent by the warp, as
+   when colours are rolled together, plus a few broad patches. Fingerprints are finer, broken
+   ridges on small pads instead of contour rings; a static hand-made unevenness under the boil.
+
+Also: the rocket's throw stays in frame; the resolution adapts to the machine (a picture must
+take under a twelfth of a second); 11.75 pictures a second measured live on this PC's Intel UHD
+615 at about 0.47 scale. Found and fixed: the "wait for the GPU" test helper read a float target
+as bytes, so it never waited; heavy test loops then queued work until the GPU reset.

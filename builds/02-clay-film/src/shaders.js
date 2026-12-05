@@ -94,12 +94,14 @@ float prints(vec3 q, vec3 n) {
     vec3 hc = hash33(vec3(uSeed * 1.37 + float(i) * 7.1, float(i) * 3.3, uSeed * 0.21));
     vec3 c = (hc - 0.5) * vec3(4.0, 2.6, 3.2);
     vec3 o = q - c;
-    float w = exp(-dot(o, o) * 2.2);
+    float w = exp(-dot(o, o) * 5.0);
     if (w < 0.02) continue;
     vec2 l = vec2(dot(o, t1), dot(o, t2));
     l = r2(l, hc.x * 6.28) * vec2(1.0, 1.35);
     l += 0.035 * sin(l.yx * 13.0 + hc.yz * 6.0);
-    s += w * sin(length(l) * 92.0 + hc.z * 6.28);
+    // fine ridges that break and fork, and fade towards the edge of the pad
+    float br = smoothstep(0.25, 0.6, vnoise(vec3(l * 22.0, hc.x * 9.0)));
+    s += w * w * br * sin(length(l) * 135.0 + hc.z * 6.28);
   }
   return s;
 }
@@ -179,7 +181,8 @@ void sCoil(vec3 p) {
       float fr = ph / wind;
       float wt = w * (1.0 - 0.55 * fr * fr);
       float d = length(vec2(rho - r, v.z)) - wt;
-      if (d < best) { best = d; float u = S - (R0 * ph - s * ph * ph / (4.0 * PI)); bq = vec3(u * 0.55, r2(vec2(rho - r, v.z), roll)); }
+      // (r - rho: at the bottom of the shell this frame matches the foot's, so the marble runs on without a seam)
+      if (d < best) { best = d; float u = S - (R0 * ph - s * ph * ph / (4.0 * PI)); bq = vec3(u * 0.55, r2(vec2(r - rho, v.z), roll)); }
     }
     float r1 = R0 - s * wind / (2.0 * PI);
     vec3 Pe = C + r1 * vec3(-sin(wind), -cos(wind), 0.0);
@@ -187,6 +190,7 @@ void sCoil(vec3 p) {
     if (de < best) { best = de; bq = vec3(0.0, (q - Pe).yz); }
     add(best, MAIN, bq, 0.14);
   }
+  gCrease = 0.0;   // one rolled coil: its joins are not bends, so no cracks there
   // pressed back into a lump
   float sm = uP[0].w;
   if (sm > 0.0) { vec3 lq = p - uP[3].xyz; D = mix(D, sdEll(lq, uP[4].xyz), sm); gQ = mix(gQ, lq, sm); gM = mix(gM, MAIN, sm); }
@@ -339,6 +343,8 @@ float clayMap(vec3 p) {
       vec3 o = gQ - c;
       D += 0.045 * exp(-dot(o, o) * 3.2);
     }
+    // hand-made unevenness that stays put, and a little that moves each picture (the boil)
+    D += 0.022 * (vnoise(gQ * 1.1 + 17.0) - 0.5);
     D += 0.016 * (vnoise(gQ * 2.4 + uPic * 7.31) - 0.5) + 0.006 * (vnoise(gQ * 7.0 - uPic * 3.1) - 0.5);
   }
   D = max(D, -p.y);          // nothing below the mat: the whale dives into it, the rocket comes out of it
@@ -352,34 +358,42 @@ float clayMap(vec3 p) {
 // ------------------------------------------------------------------ clay shading (used for the moving clay and the spare clay on the set)
 const CLAY_SHADE = /* glsl */ `
 vec3 marble(vec3 q) {
-  vec3 w = q * 0.85 + 1.4 * vec3(fbm(q * 0.6), fbm(q * 0.6 + 5.2), fbm(q * 0.6 + 9.1));
-  float a = sin(w.x * 2.1 + w.y * 1.2), b = sin(w.z * 2.4 - w.x * 1.5 + 2.0);
+  // Folded clay: the colours were rolled together, so they lie in long thin streaks that
+  // bend with the warp, plus a few broad patches where a lump of one colour stayed whole.
+  vec3 w = q * 0.85 + 1.5 * vec3(fbm(q * 0.55), fbm(q * 0.55 + 5.2), fbm(q * 0.55 + 9.1));
+  float a = sin(w.x * 2.1 + w.y * 1.2);                     // broad patches of cream
+  float st = sin(w.y * 7.5 + w.x * 2.2 + 3.0 * fbm(q * 1.3)); // thin streaks
+  float b = sin(w.z * 2.4 - w.x * 1.5 + 2.0);
   vec3 col = ORANGE;
-  col = mix(col, CREAM, smoothstep(0.5, 0.78, a));
-  col = mix(col, TEALC, smoothstep(0.7, 0.9, b) * 0.92);
+  col = mix(col, CREAM, smoothstep(0.55, 0.8, a));
+  col = mix(col, CREAM, smoothstep(0.86, 0.97, st) * 0.85 * smoothstep(-0.6, 0.2, a));
+  col = mix(col, TEALC, smoothstep(0.93, 0.99, sin(w.y * 6.1 - w.z * 2.6 + 1.0)) * smoothstep(0.0, 0.6, b) * 0.9);
+  col = mix(col, TEALC, smoothstep(0.78, 0.92, b) * 0.92);
   // where two colours meet they smear a little rather than meet on a line
-  col = mix(col, mix(ORANGE, CREAM, 0.5), smoothstep(0.45, 0.5, a) * smoothstep(0.55, 0.5, a) * 0.5);
-  return col * (0.9 + 0.2 * fbm(q * 2.7));
+  col = mix(col, mix(ORANGE, CREAM, 0.5), smoothstep(0.48, 0.55, a) * smoothstep(0.62, 0.55, a) * 0.5);
+  return col * (0.92 + 0.16 * fbm(q * 2.7));
 }
 // clay albedo and the detail height, with lint, dust and cracks
 vec3 clayAlbedo(vec4 m, vec3 q, float crease, out float crack) {
   vec3 col = m.x * marble(q) + m.y * BLACKC + m.z * TEALC * (0.9 + 0.2 * vnoise(q * 3.0)) + m.w * BROWNC;
   col /= max(m.x + m.y + m.z + m.w, 1e-3);
   // cracks where the clay was bent hard
-  float cr = cells(q * 6.0);
-  crack = smoothstep(0.05, 0.0, cr) * smoothstep(0.25, 0.75, crease + 0.25 * vnoise(q * 2.0)) * (1.0 - m.y);
+  // (only in the tightest part of a bend, and only in some bends: most smooth joins stay whole)
+  float cr = cells(q * 7.0);
+  float bend = smoothstep(0.72, 0.97, crease) * smoothstep(0.45, 0.7, vnoise(q * 1.6 + 2.0));
+  crack = smoothstep(0.035 * bend, 0.0, cr) * bend * (1.0 - m.y);
   col *= 1.0 - 0.6 * crack;
   // lint: a few fibres stuck in the surface
   float fib = smoothstep(0.012, 0.0, abs(vnoise(q * 5.0 + 3.0) - 0.5)) * step(0.83, vnoise(q * 0.9 + 11.0 + floor(uSeed / 40.0)));
   col = mix(col, vec3(0.18, 0.2, 0.26), fib * 0.8);
   // dust specks and crumbs of the other colours
   float sp = hash13(floor(q * 55.0));
-  col = mix(col, vec3(0.75), step(0.9965, sp) * 0.7);
-  col = mix(col, TEALC, step(0.9985, hash13(floor(q * 23.0) + 4.0)) * 0.8);
+  col = mix(col, vec3(0.75), step(0.9993, sp) * 0.6);
+  col = mix(col, TEALC, step(0.9994, hash13(floor(q * 23.0) + 4.0)) * 0.8);
   return col;
 }
 float clayHeight(vec3 q, vec3 n, float crease) {
-  return 0.55 * prints(q, n) + 0.35 * toolMarks(q) + 0.25 * vnoise(q * 38.0);
+  return 0.45 * prints(q, n) + 0.35 * toolMarks(q) + 0.25 * vnoise(q * 38.0);
 }
 vec3 bumpGrad(vec3 q, vec3 n, float crease, out float h0) {
   float h[4];
@@ -617,7 +631,7 @@ void main() {
     vec3 alb = clayAlbedo(m, q, crease, crack);
     // the hand's detail as a bump
     float h0; vec3 g = bumpGrad(q, n, crease, h0);
-    vec3 nb = normalize(n - 0.0035 * (g - dot(g, n) * n));
+    vec3 nb = normalize(n - 0.006 * (g - dot(g, n) * n));
     // wax: light wraps round and comes through thin parts, reddened by the clay
     vec3 wrap = vec3(0.5, 0.32, 0.25);
     vec3 ndl = clamp((dot(nb, L) + wrap) / (1.0 + wrap), 0.0, 1.0);
@@ -647,11 +661,17 @@ void main() {
   float r0 = coc(c0.a);
   vec3 acc = c0.rgb; float wsum = 1.0;
   const float GA = 2.39996;
+  // each pixel turns the spiral of samples by its own random angle and shifts its radius a
+  // little, so a few dozen samples read as a smooth blur (the noise is smoothed in the finish)
+  // (interleaved gradient noise: neighbours get evenly spread angles, so the smoothing in
+  // the finish cancels the pattern instead of leaving speckle)
+  float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float rot = ign * 6.2832, jr = fract(ign * 7.31 + 0.5);
   // gather: a sample counts if its own blur disc reaches this pixel
   for (int i = 1; i < 48; i++) {
     float fi = float(i);
-    float r = sqrt(fi / 48.0);
-    vec2 off = vec2(cos(fi * GA), sin(fi * GA)) * r * 22.0 * uTexel;
+    float r = sqrt((fi - jr) / 47.0);
+    vec2 off = vec2(cos(fi * GA + rot), sin(fi * GA + rot)) * r * 22.0 * uTexel;
     vec4 s = texture(uSrc, vUV + off);
     float cs = coc(s.a);
     // behind us and sharper than us: it cannot spill onto us
@@ -672,7 +692,11 @@ float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx
 vec3 filmic(vec3 x) { x = max(x - 0.004, 0.0); return (x * (6.2 * x + 0.5)) / (x * (6.2 * x + 1.7) + 0.06); }
 void main() {
   vec4 s = texture(uSharp, vUV);
-  vec4 b = texture(uBlur, vUV);
+  // the blur is half size and noisy by design: a small tent of four taps smooths it
+  vec2 bt = 1.0 / vec2(textureSize(uBlur, 0));
+  vec4 b = vec4(0.0);
+  for (int i = 0; i < 8; i++) { float a = float(i) * 0.785 + 0.39; b += texture(uBlur, vUV + bt * 1.6 * vec2(cos(a), sin(a))); }
+  b = (b / 8.0 + texture(uBlur, vUV) * 0.5) / 1.5;
   float k = smoothstep(0.03, 0.25, b.a);
   vec3 col = mix(s.rgb, b.rgb, k);
   vec2 c = vUV - 0.5;
