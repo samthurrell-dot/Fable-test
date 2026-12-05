@@ -8,22 +8,25 @@ export const TICK = 0.38;          // seconds per LCD step (the figures move on 
 
 // Eight secrets at exact values (hold the dial there) and one for a fast turn from 40 to 0
 export const SECRETS = [
-  { id: 'eight', at: 0, name: 'A figure of eight on the ice' },
-  { id: 'fish', at: 4, name: 'A fish under the ice at 4 °C' },
-  { id: 'hedgehog', at: 10, name: 'The hedgehog wakes up' },
-  { id: 'cat', at: 13, name: 'A black cat crosses at 13' },
-  { id: 'rainbow', at: 21, name: 'A rainbow at room temperature' },
-  { id: 'balloon', at: 30, name: 'A balloon drifts over' },
-  { id: 'heart', at: 37, name: 'A heartbeat at body heat' },
-  { id: 'shades', at: 40, name: 'The sun puts its shades on' },
-  { id: 'snap', at: null, name: 'Cold snap: 40 to 0 in two seconds' },
+  { id: 'eight', at: 0, name: 'A figure of eight on the ice', clue: 'Where water freezes, a skater shows off.' },
+  { id: 'fish', at: 4, name: 'A fish under the ice at 4 °C', clue: 'Water is heaviest at this temperature. Look under the ice.' },
+  { id: 'hedgehog', at: 10, name: 'The hedgehog wakes up', clue: 'A round number for waking from a winter sleep.' },
+  { id: 'cat', at: 13, name: 'A black cat crosses at 13', clue: 'Unlucky for some.' },
+  { id: 'rainbow', at: 21, name: 'A rainbow at room temperature', clue: 'Room temperature, after the rain.' },
+  { id: 'balloon', at: 30, name: 'A balloon drifts over', clue: 'A hot day: thirty, and something rises.' },
+  { id: 'heart', at: 37, name: 'A heartbeat at body heat', clue: 'Body heat.' },
+  { id: 'shades', at: 40, name: 'The sun puts its shades on', clue: 'As hot as the dial goes.' },
+  { id: 'snap', at: null, name: 'Cold snap: 40 to 0 in two seconds', clue: 'From the hottest to freezing in under two seconds.' },
 ];
 
 const band = (d, a, b) => d >= a && d <= b;
 
 // d: whole degrees; trend: +1 or -1; k: tick count; secret: id or null; secretK: ticks since it began;
 // mode: { set: bool (SET shows, blinking), auto: bool }
-export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mode = {} } = {}) {
+// Things in the scene the viewer can tap, and what each does for a moment. A poke is
+// { what, age } with age in half-ticks since the tap (the figures jump on a quicker beat).
+export const POKE_STEPS = 10;
+export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mode = {}, pokes = [] } = {}) {
   const on = [];
   const add = (...n) => on.push(...n);
   // ---- the instrument
@@ -160,5 +163,40 @@ export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mo
 
   // ---- the black cat walks across
   if (secret === 'cat') { const p = secretK % 4; if (p < 3) add('cat-' + (p + 1)); }
+
+  // ---- taps on the scene: each thing answers for a moment, with the segments it already has
+  const drop = (name) => { let x; while ((x = on.indexOf(name)) >= 0) on.splice(x, 1); };
+  for (const { what, age } of pokes) {
+    if (age < 0 || age >= POKE_STEPS) continue;
+    if (what === 'person') {
+      // a wave (with the umbrella up, a twirl of it)
+      if (on.includes('umbrella')) { if (age % 2) drop('umbrella'); }
+      else { drop('person-arm-down'); drop('person-arm-up'); add(age % 2 ? 'person-arm-down' : 'person-arm-up'); }
+    } else if (what === 'house') {
+      // someone inside: the curtains go across and back, and the chimney puffs
+      if (age < 6) { if (on.includes('house-curtains')) drop('house-curtains'); else add('house-curtains'); }
+      for (let i = 1; i <= 3; i++) drop('smoke-' + i);
+      const puff = Math.min(3, Math.floor(age / 2) + 1);
+      if (age < 8) for (let i = 1; i <= puff; i++) add('smoke-' + i);
+    } else if (what === 'pond') {
+      if (d <= 4) { add('ice-crack'); if (age >= 3 && age < 8) add('fish-under-ice'); }
+      else if (d >= 38) { if (age % 2) add('ripple-1'); }
+      else {
+        for (let i = 1; i <= 3; i++) { drop('ripple-' + i); drop('fish-' + i); }
+        if (age < 3) add('ripple-' + (age + 1));
+        else if (age < 6) add('fish-' + (age - 2));
+        else if (age < 9) add('ripple-' + (9 - age));
+      }
+    } else if (what === 'tree') {
+      // a shake: leaves (or snow) come down, two at a time
+      for (let i = 1; i <= 6; i++) drop('fall-' + i);
+      if (age < 9) add('fall-' + (1 + (age % 3)), 'fall-' + (4 + ((age + 1) % 3)));
+    } else if (what === 'sky') {
+      if (on.includes('sun-eyes') && (age === 1 || age === 3)) drop('sun-eyes');            // a wink
+      if (on.includes('sun')) { drop('rays-a'); drop('rays-b'); drop('rays-c'); add(['rays-a', 'rays-b', 'rays-c'][age % 3]); }
+      else if (d <= 6) FLAKES.forEach((_, i) => { if ((i + age) % 2 === 0) add('flake-' + (i + 1)); });
+      else if (on.includes('cloud-rain')) add(age % 2 ? 'rain-a' : 'rain-b');
+    }
+  }
   return [...new Set(on)];
 }

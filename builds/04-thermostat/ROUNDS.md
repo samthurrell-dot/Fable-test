@@ -85,3 +85,10 @@ Measured: 1920x1080 at 56 fps while turning on the UHD 615; the auto-scaler had 
 Not done: segments that are never on together still share space in places (the pond, the tree's
 blossom and leaves, the secrets' frames). A real panel could not do that; it shows in the power-on
 test and faintly in the ghosts.
+
+## Round 5 (5 Dec 2026, after Sam played it): more to do with it
+Sam: "visually impressive but not that engaging to interact with". The ring was the only thing to touch, and the secrets list gave every answer away ("Something at 13 °C?").
+1. **The little world answers a tap.** Tap the person and they wave (or twirl the umbrella), the house and the curtains go across and the chimney puffs, the pond and it ripples and a fish jumps (in winter the ice cracks and a fish shows under it), the tree and leaves come down, the sky and the sun winks while its rays turn (snow or rain comes harder when there is no sun). Each uses segments the LCD already had, on a beat twice as quick as the scene's, with the piezo chirp. A tap is found by sending a ray from the eye to the face and looking up the segment boxes in LCD units.
+2. **Flick the ring.** Let go while turning fast and the ring spins on, slows by itself, clicks through every degree and knocks against the stops at 0 and 40. A flick from 40 is now the natural way to find the cold snap.
+3. **The secrets are riddles now.** The list shows a clue for each one not yet found ("Unlucky for some.", "Water is heaviest at this temperature. Look under the ice.", "Body heat.") instead of the number.
+Checked in headless Edge: four real clicks on the person, house, pond and tree at 18 °C each started its reaction (screenshots during and after); a flick from 11 °C left the ring coasting at 39 degrees a second, and it came to rest against the stop at 40.

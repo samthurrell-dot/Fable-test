@@ -7,7 +7,7 @@
 //   ?secret=<id>   show a secret (for stills)
 import { createLCD } from '../engine/lcd.js';
 import { SEGMENTS, GAUGE, drawPrint } from './art.js';
-import { segmentsOn, SECRETS, TICK } from './world.js';
+import { segmentsOn, SECRETS, TICK, POKE_STEPS } from './world.js';
 import { createRenderer } from './render.js';
 import { DEVICE } from './shaders.js';
 import { createSound } from './sound.js';
@@ -57,7 +57,7 @@ const dial = {
   d: 12, trend: 1,                 // whole degrees shown, which way it last went
   user: false, lastInput: -1e9, setUntil: -1e9,
   phase: 0,                        // idle year phase (radians)
-  dwell: 0, secret: null, secretStart: 0, last40: -1e9, snapUntil: -1e9,
+  dwell: 0, secret: null, secretStart: 0, last40: -1e9, snapUntil: -1e9, coast: 0,
 };
 const yearT = (ph) => 20 - 20 * Math.cos(ph);
 // start the year just into spring, rising
@@ -87,6 +87,47 @@ function project(c, p) {
   return [(nx * 0.5 + 0.5) * innerWidth, (0.5 - ny * 0.5) * innerHeight];
 }
 
+// ---- the little world under a tap: the LCD lies flat in the face, so a ray from the eye meets it
+// at FACE_Z; the boxes of a few segments in LCD units say what is where
+const ZONES = {
+  house: ['house-walls', 'house-roof', 'house-chimney', 'house-door'],
+  tree: ['tree-branches', 'tree-trunk'],
+  pond: ['pond'],
+  person: ['person-head', 'person-body', 'person-legs'],
+  sky: ['sun', 'cloud-rain', 'cloud-snow'],
+};
+const zoneBox = {};
+for (const [z, names] of Object.entries(ZONES)) {
+  const kk = lcd.res / lcd.units, b = [1e9, 1e9, -1e9, -1e9];
+  for (const n of names) { const st = lcd.stamps[lcd.index(n)]; if (!st) continue; b[0] = Math.min(b[0], st.x / kk); b[1] = Math.min(b[1], st.y / kk); b[2] = Math.max(b[2], (st.x + st.w) / kk); b[3] = Math.max(b[3], (st.y + st.h) / kk); }
+  const pad = z === 'person' ? 34 : 18;
+  zoneBox[z] = [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad];
+}
+function sceneAt(sx, sy) {
+  const c = camera(innerWidth / innerHeight);
+  const nx = (sx / innerWidth) * 2 - 1, ny = 1 - (sy / innerHeight) * 2;
+  const d = c.z.map((z, i) => z + c.x[i] * nx * c.tanHalf * c.aspect + c.y[i] * ny * c.tanHalf);
+  const t = (DEVICE.faceZ - c.pos[2]) / d[2];
+  const X = c.pos[0] + d[0] * t, Y = c.pos[1] + d[1] * t;
+  if (Math.hypot(X, Y) > DEVICE.lcdR) return null;
+  const u = (X / (2 * DEVICE.lcdR) + 0.5) * lcd.units, v = (-Y / (2 * DEVICE.lcdR) + 0.5) * lcd.units;
+  // the smallest box that holds the point (the person stands in front of the house)
+  let best = null, area = 1e12;
+  for (const [z, b] of Object.entries(zoneBox)) {
+    if (u < b[0] || u > b[2] || v < b[1] || v > b[3]) continue;
+    const a = (b[2] - b[0]) * (b[3] - b[1]);
+    if (a < area) { area = a; best = z; }
+  }
+  return best || (v < 420 ? 'sky' : null);
+}
+const pokes = [];
+function poke(what) {
+  const now = performance.now() / 1000;
+  for (let i = pokes.length - 1; i >= 0; i--) if (pokes[i].what === what) pokes.splice(i, 1);
+  pokes.push({ what, t0: now });
+  sound.chirp();
+}
+
 // ---- input: drag round the ring, wheel, arrow keys
 let drag = null;
 function touchInput() {
@@ -98,8 +139,9 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   const c = camera(innerWidth / innerHeight);
   const [cx, cy] = project(c, [0, 0, DEVICE.ringTop]);
-  drag = { id: e.pointerId, cx, cy, a: Math.atan2(e.clientY - cy, e.clientX - cx) };
+  drag = { id: e.pointerId, cx, cy, a: Math.atan2(e.clientY - cy, e.clientX - cx), x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0, v: 0, lt: performance.now() };
   touchInput();
+  dial.coast = 0;
   dial.target = dial.T;
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -111,10 +153,25 @@ canvas.addEventListener('pointermove', (e) => {
   const rr = Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy);
   da *= clamp((rr - 12) / 40, 0, 1);
   drag.a = a;
+  const before = dial.target;
   dial.target = clamp(dial.target + da * DEG_PER_TURN, 0, 40);
+  // how fast the hand is turning the ring (degrees a second), for a flick
+  const tnow = performance.now(), sdt = Math.max(1, tnow - drag.lt) / 1000;
+  drag.v = drag.v * 0.6 + ((dial.target - before) / sdt) * 0.4; drag.lt = tnow;
+  drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0));
   touchInput();
 });
-const endDrag = (e) => { if (drag && e.pointerId === drag.id) { drag = null; dial.target = Math.round(dial.target); } };
+const endDrag = (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const quick = performance.now() - drag.t0 < 450;
+  // a tap (not a turn) on the little world: whatever is there answers
+  if (drag.moved < 8 && quick && e.type === 'pointerup') { const w = sceneAt(e.clientX, e.clientY); if (w) poke(w); }
+  // let go while turning fast: the ring spins on and slows by itself
+  const fresh = performance.now() - drag.lt < 90;
+  if (fresh && Math.abs(drag.v) > 14) dial.coast = clamp(drag.v, -140, 140);
+  else dial.target = Math.round(dial.target);
+  drag = null;
+};
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
 canvas.addEventListener('wheel', (e) => {
@@ -135,7 +192,7 @@ soundBtn.addEventListener('click', () => { const on = sound.toggle(); soundBtn.t
 const listBtn = document.getElementById('found'), list = document.getElementById('list');
 function renderList() {
   listBtn.textContent = `Secrets ${found.size} of ${SECRETS.length}`;
-  list.innerHTML = SECRETS.map((s) => `<li class="${found.has(s.id) ? 'got' : ''}">${found.has(s.id) ? s.name : s.at === null ? 'A fast turn…' : 'Something at ' + s.at + ' °C?'}</li>`).join('');
+  list.innerHTML = SECRETS.map((s) => `<li class="${found.has(s.id) ? 'got' : ''}">${found.has(s.id) ? s.name : s.clue}</li>`).join('');
 }
 listBtn.addEventListener('click', () => { list.hidden = !list.hidden; listBtn.setAttribute('aria-expanded', !list.hidden); });
 renderList();
@@ -154,7 +211,7 @@ const toast = document.getElementById('toast');
 
 // ---- the dial's motion and the year
 function stepDial(dt, now) {
-  const idle = FIXED_TEMP === null && (!dial.user || now - dial.lastInput > IDLE_WAIT) && !drag;
+  const idle = FIXED_TEMP === null && (!dial.user || now - dial.lastInput > IDLE_WAIT) && !drag && !dial.coast;
   if (idle && dial.user) {
     // hand back to the year from where the dial is, going the same way
     const c = clamp((20 - dial.T) / 20, -1, 1), a = Math.acos(c);
@@ -166,10 +223,22 @@ function stepDial(dt, now) {
     dial.phase = (dial.phase + (dt * Math.PI * 2) / YEAR) % (Math.PI * 2);
     dial.target = yearT(dial.phase);
   }
+  // a flicked ring spins on, slows by itself, and knocks against the stops at 0 and 40
+  if (dial.coast && !drag) {
+    dial.target += dial.coast * dt;
+    dial.coast *= Math.exp(-dt * 1.7);
+    dial.lastInput = now; dial.setUntil = now + SET_SHOW;
+    if (dial.target <= 0 || dial.target >= 40) {
+      dial.target = clamp(dial.target, 0, 40);
+      sound.click(Math.min(1, Math.abs(dial.coast) / 40) + 0.3);
+      dial.coast = Math.abs(dial.coast) > 10 ? -dial.coast * 0.3 : 0;
+    }
+    if (Math.abs(dial.coast) < 2.5) { dial.coast = 0; dial.target = Math.round(dial.target); }
+  }
   // the ring follows the hand with a little weight, and settles into its detents
-  const k = drag || idle ? 60 : 160, damp = 2 * Math.sqrt(k);
+  const k = drag || idle || dial.coast ? 60 : 160, damp = 2 * Math.sqrt(k);
   let goal = dial.target;
-  if (!drag && !idle) goal = Math.round(goal);
+  if (!drag && !idle && !dial.coast) goal = Math.round(goal);
   const acc = k * (goal - dial.T) - damp * dial.vel;
   dial.vel += acc * dt; dial.T += dial.vel * dt;
   if (idle) { dial.T = dial.target; dial.vel = 0; }
@@ -233,7 +302,11 @@ function frame(ms) {
   // when the last secret is found)
   if (FIXED_T === null && testUntil < 0) testUntil = now + 0.8;
   if (now < testUntil) lcd.set(ALL);
-  else lcd.set(segmentsOn(dial.d, { trend: dial.trend, k, secret, secretK, mode: { auto: idle, set: now < dial.setUntil } }));
+  else {
+    for (let i = pokes.length - 1; i >= 0; i--) if (now - pokes[i].t0 > (POKE_STEPS * TICK) / 2) pokes.splice(i, 1);
+    const pk = pokes.map((p) => ({ what: p.what, age: Math.floor((now - p.t0) / (TICK / 2)) }));
+    lcd.set(segmentsOn(dial.d, { trend: dial.trend, k, secret, secretK, mode: { auto: idle, set: now < dial.setUntil }, pokes: pk }));
+  }
   if (FIXED_T !== null) lcd.settle();
   const lcdChanged = lcd.update(dt);
   if (lcdChanged) R.upload('on', lcd.on);
@@ -276,5 +349,5 @@ function frame(ms) {
   if (!shown) { shown = true; loadEl.remove(); }
   requestAnimationFrame(frame);
 }
-window.__k = { dial, lcd, cam, get scale() { return SCALE; }, set scale(v) { SCALE = v; }, segmentsOn, found };
+window.__k = { dial, lcd, cam, sceneAt, poke, zoneBox, pokes, get scale() { return SCALE; }, set scale(v) { SCALE = v; }, segmentsOn, found };
 requestAnimationFrame(frame);
