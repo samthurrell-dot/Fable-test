@@ -33,3 +33,14 @@ Also: the rocket's throw stays in frame; the resolution adapts to the machine (a
 take under a twelfth of a second); 11.75 pictures a second measured live on this PC's Intel UHD
 615 at about 0.47 scale. Found and fixed: the "wait for the GPU" test helper read a float target
 as bytes, so it never waited; heavy test loops then queued work until the GPU reset.
+
+## Round 2
+Weakest three, from a sheet of 15 moments:
+1. **The camera stood too far back**: the clay filled a fifth of the frame, with a lot of empty mat.
+   Now a lower, tighter macro view (field of view 21° → 17°): the clay fills the middle third, and the
+   spare lump and coil sit soft at the edges as set dressing.
+2. **Flat light.** The lamp's cone covered the whole set evenly. Now a pool: full light in the
+   middle, falling away to the edges of the frame and up the wall, as a desk lamp does.
+3. **A dead beat of empty mat** after the whale dives (about 0.7 s). The rocket now breaks through
+   the mat nose first straight after, and its throw is lower (it leaves the top of the frame for a
+   picture or two and comes back, a small gag).

@@ -109,17 +109,17 @@ export const SHOTS = [
       grow, flap: Math.sin(swim * Math.PI * 2) * 0.35 + dive * 0.55, length: 6.0, R: 1.05, lumpR: R * 0.95, seed: n };
   } },
   // ── shot: rocket
-  { name: 'rocket', from: 10.4, to: 12.7, cue: [[10.85, 'rise'], [11.45, 'puff'], [12.6, 'land']], pose(t, n) {
-    const rise = ease(span(t, 10.75, 11.4));                // it comes up out of the mat where the whale went in
+  { name: 'rocket', from: 10.4, to: 12.7, cue: [[10.6, 'rise'], [11.45, 'puff'], [12.6, 'land']], pose(t, n) {
+    const rise = easeOut(span(t, 10.45, 11.35));           // it comes up out of the mat where the whale went in, nose first
     const fly = span(t, 11.45, 12.6);
     const puff = ease(span(t, 11.4, 11.6)) * (1 - ease(span(t, 12.3, 12.6)));
     // a throw up and over, then turned upright by hand to land on its fins
     const u = fly < 0.6 ? easeOut(fly / 0.6) * 0.6 : 0.6 + ease((fly - 0.6) / 0.4) * 0.4;
-    const p0 = [LAUNCH[0], 0, LAUNCH[1]], p1 = [1.0, 5.8, 0.1], p2 = [0, 0, 0];
+    const p0 = [LAUNCH[0], 0, LAUNCH[1]], p1 = [1.0, 4.8, 0.1], p2 = [0, 0, 0];
     const b = (i) => (1 - u) * (1 - u) * p0[i] + 2 * (1 - u) * u * p1[i] + u * u * p2[i];
     const dx = 2 * (1 - u) * (p1[0] - p0[0]) + 2 * u * (p2[0] - p1[0]), dy = 2 * (1 - u) * (p1[1] - p0[1]) + 2 * u * (p2[1] - p1[1]);
     const lean = Math.atan2(-dx, Math.abs(dy) + 2) * (1 - ease(span(fly, 0.55, 0.85)));
-    const y = fly > 0 ? b(1) : mix(-3.6, 0, rise);
+    const y = fly > 0 ? b(1) : mix(-3.3, 0, rise);
     return { shape: 'rocket', c: [fly > 0 ? b(0) : LAUNCH[0], y, fly > 0 ? b(2) : LAUNCH[1]], yaw: 0.5, pitch: lean,
       grow: 1, squash: 0, puff, launch: LAUNCH, lumpR: R, seed: fly > 0 ? n : 90 };
   } },

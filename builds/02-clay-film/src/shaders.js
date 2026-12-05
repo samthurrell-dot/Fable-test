@@ -81,7 +81,8 @@ float ggx(vec3 n, vec3 v, vec3 l, float rough) {
   float k = (rough + 1.0) * (rough + 1.0) / 8.0; float G = nl / (nl * (1.0 - k) + k) * nv / (nv * (1.0 - k) + k);
   return D * G / (4.0 * nv) ;
 }
-float lampSpot(vec3 L) { return smoothstep(0.55, 0.92, dot(-L, uLampDir)); }
+// a desk lamp's pool: full light in the middle of the set, falling away towards the edges
+float lampSpot(vec3 L) { float c = dot(-L, uLampDir); return smoothstep(0.80, 0.985, c) * (0.75 + 0.25 * smoothstep(0.96, 0.995, c)); }
 
 // ---- the hand: detail that sits on the surface, in the clay's own coordinates
 uniform float uSeed;   // changes when the hand touches the clay

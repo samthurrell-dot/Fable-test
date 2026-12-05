@@ -8,7 +8,7 @@ import { QUAD_VS, SET_FS, clayFS, DOF_FS, FINAL_FS, BLIT_FS } from './shaders.js
 const SHAPES = { ball: 0, coil: 1, split: 2, tea: 3, whale: 4, rocket: 5 };
 
 // The camera: low, three-quarter, a long lens, as an animator's camera on a tripod.
-export const CAMERA = { eye: [3.4, 8.6, 23.5], at: [-0.3, 1.45, 0], fov: 21 };
+export const CAMERA = { eye: [3.0, 7.2, 23.0], at: [-0.2, 1.5, 0], fov: 17 };
 export const LAMP = { pos: [-14, 26, -10], at: [0, 0, 0] };
 
 const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
