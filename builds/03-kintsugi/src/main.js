@@ -19,6 +19,10 @@ const DPR = Math.min(2, window.devicePixelRatio || 1);
 const SCALE = { start: PHONE ? 0.6 : 0.8, min: 0.4, max: 1 };   // internal resolution, share of the screen's
 const STILL_SCALE = PHONE ? 0.8 : 1;   // when nothing moves, one picture at this scale, then no more drawing
 const IDLE_MACRO = 1.8;
+const TURN_SPEED = 0.035;     // idle turntable (radians a second)
+const TURN_RANGE = 0.45;      // ...swinging this far either side of the front
+const TURN_WAIT = 4;          // ...starting this long after the last touch
+let turnDir = 1;
 const FOOT_R = 0.0238;        // middle of the foot ring where it meets the board (m)
 const FIT_WIDTH = 0.25;       // metres across that must be in view at the bowl (portrait screens step back)      // seconds of rest after a mend before the macro move starts
 
@@ -318,6 +322,11 @@ function tick(now) {
   if (FIXED_T === null) {
     acc += dt;
     let n = 0;
+    // idle: the camera turns slowly to and fro, like a turntable in a catalogue film
+    if (clock - lastInput > TURN_WAIT && !drag && VIEW === 'front') {
+      user.az += TURN_SPEED * turnDir * dt;
+      if (Math.abs(user.az) > TURN_RANGE) turnDir = -Math.sign(user.az);
+    }
     const u0 = performance.now();
     while (acc >= STEP && n++ < 4) { clock += STEP; cycle.update(STEP, { idle: clock - lastInput > 3.5 && !drag, viewAz: lastCam ? lastCam.az : 0 }); acc -= STEP; }
     updMs = updMs * 0.9 + (performance.now() - u0) * 0.1;

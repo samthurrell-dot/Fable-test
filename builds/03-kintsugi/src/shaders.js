@@ -466,6 +466,19 @@ void main() {
   }
   o = vec4(wsum > 0.0 ? acc / wsum : c0.rgb, c0.a);
 }`;
+// a small tent filter over the half-size blur: the gather's per-pixel rotation leaves grain
+export const DOF_SMOOTH_FS = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUV;
+uniform sampler2D uSrc;
+out vec4 o;
+void main() {
+  vec2 t = 1.0 / vec2(textureSize(uSrc, 0));
+  vec4 c = texture(uSrc, vUV) * 4.0;
+  c += (texture(uSrc, vUV + vec2(t.x, 0.0)) + texture(uSrc, vUV - vec2(t.x, 0.0)) + texture(uSrc, vUV + vec2(0.0, t.y)) + texture(uSrc, vUV - vec2(0.0, t.y))) * 2.0;
+  c += texture(uSrc, vUV + t) + texture(uSrc, vUV - t) + texture(uSrc, vUV + vec2(t.x, -t.y)) + texture(uSrc, vUV + vec2(-t.x, t.y));
+  o = c / 16.0;
+}`;
 export const FINAL_FS = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vUV;

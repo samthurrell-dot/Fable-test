@@ -53,7 +53,7 @@ export async function createRenderer(canvas, { phone = false } = {}) {
   const progs = await createProgramsAsync(gl, {
     glaze: [S.SURF_VS, S.SURF_FS.glaze], broken: [S.SURF_VS, S.SURF_FS.broken], gold: [S.SURF_VS, S.SURF_FS.gold], far: [S.SURF_VS, S.SURF_FS.far], goldFar: [S.SURF_VS, S.SURF_FS.goldFar],
     wood: [S.SURF_VS, S.SURF_FS.wood], paper: [S.SURF_VS, S.SURF_FS.paper], depth: [S.DEPTH_VS, S.DEPTH_FS],
-    coc: [S.QUAD_VS, S.COC_FS], woodBake: [S.QUAD_VS, S.WOOD_BAKE_FS], dof: [S.QUAD_VS, S.DOF_FS], fin: [S.QUAD_VS, S.FINAL_FS],
+    coc: [S.QUAD_VS, S.COC_FS], woodBake: [S.QUAD_VS, S.WOOD_BAKE_FS], dof: [S.QUAD_VS, S.DOF_FS], dofSmooth: [S.QUAD_VS, S.DOF_SMOOTH_FS], fin: [S.QUAD_VS, S.FINAL_FS],
   });
   const keySh = createShadowTarget(gl, phone ? 1536 : 2048), topSh = createShadowTarget(gl, 1024);
   const emptyVao = gl.createVertexArray();
@@ -80,7 +80,7 @@ export async function createRenderer(canvas, { phone = false } = {}) {
   gl.samplerParameteri(rawSampler, gl.TEXTURE_COMPARE_MODE, gl.NONE);
   gl.samplerParameteri(rawSampler, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.samplerParameteri(rawSampler, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  let scene = null, cocT = null, dofT = null;
+  let scene = null, cocT = null, dofT = null, dof2 = null;
 
   const lightVP = (dir, up) => {
     const c = [0, 0.03, -0.02];
@@ -91,10 +91,11 @@ export async function createRenderer(canvas, { phone = false } = {}) {
 
   function ensureTargets(w, h) {
     if (scene && scene.w === w && scene.h === h) return;
-    if (scene) { scene.dispose(); cocT.dispose(); dofT.dispose(); }
+    if (scene) { scene.dispose(); cocT.dispose(); dofT.dispose(); dof2.dispose(); }
     scene = createSceneTarget(gl, w, h, { hdr: true, samples: phone ? 2 : 4 });
     cocT = colourTarget(gl, w, h);
     dofT = colourTarget(gl, Math.max(1, w >> 1), Math.max(1, h >> 1));
+    dof2 = colourTarget(gl, Math.max(1, w >> 1), Math.max(1, h >> 1));
   }
 
   // part: which index range of each mesh to draw (-1: all)
@@ -185,11 +186,16 @@ export async function createRenderer(canvas, { phone = false } = {}) {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, cocT.tex);
     setUniforms(gl, progs.dof, { uSrc: 0, uPx: [1 / w, 1 / h], uMaxCoc: maxCoc });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dof2.fbo);
+    gl.useProgram(progs.dofSmooth.program);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dofT.tex);
+    setUniforms(gl, progs.dofSmooth, { uSrc: 0 });
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.useProgram(progs.fin.program);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, cocT.tex);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, dofT.tex);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, dof2.tex);
     setUniforms(gl, progs.fin, { uSharp: 0, uBlur: 1, uExposure: frame.exposure ?? LENS.exposure, uTime: frame.time || 0 });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);

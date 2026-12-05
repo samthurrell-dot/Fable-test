@@ -73,3 +73,16 @@ Weakest three (from stills through a whole cycle, and three cycles on to the ben
    celadon, wood-ash olive, ivory), so the bench reads as a collection.
 Checked: sound on through a full break, gather and mend with no errors; Space steps every stage; a
 second break re-opens some old seams and keeps others.
+
+## Round 4: a smoother lens, a page that moves from the first frame
+Weakest three (from a 1600x900 still and a live run at 1080p):
+1. **The blurred bench bowls were grainy**: 28 lens taps at half size left a speckle on the bright
+   rims. A small tent pass now smooths the blurred picture before it is mixed in; the bench reads as
+   soft glass-like shapes, not noise.
+2. **Nothing moved before the first strike** if you did not touch it: there is now a slow idle
+   turntable in the front view (about 2 degrees a second, swinging back after a while), which stops
+   the moment you drag and comes back after 4 seconds of no input.
+3. **Gold specks turned into bright blocks** in the background blur: the lens no longer weights taps
+   by brightness, and the far gold is clamped.
+Checked: rest about 57 ms at scale 0.6 on the Intel UHD 615 at 1080p (the adaptive scale holds), the
+turntable stops in ?t= stills so they stay the same every time.
