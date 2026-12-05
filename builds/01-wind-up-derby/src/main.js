@@ -151,7 +151,7 @@ function chaseShot(r, close) {
   // behind and to the outside of the bend, low
   const side = 0.5;
   const ang = Math.atan2(fz, fx) + Math.PI + side;
-  const dist = close ? 0.14 : 0.2;
+  const dist = (close ? 0.14 : 0.2) * (innerWidth < innerHeight ? 1.45 : 1);
   const gy = ground(b.pos[0], b.pos[2]).h;
   const eye = [b.pos[0] + Math.cos(ang) * dist, gy + (close ? 0.04 : 0.052), b.pos[2] + Math.sin(ang) * dist];
   const g2 = ground(eye[0], eye[2]).h;
@@ -166,8 +166,11 @@ function featureShot(name) {
   for (const r of race.racers) { const d = Math.hypot(r.body.pos[0] - c.at[0], r.body.pos[2] - c.at[2]); if (d < bd) { bd = d; best = r; } }
   const near = bd < 0.3;
   const at = c.at.slice();
+  // a tall phone screen sees less across: step back along the line of sight
+  const eye = c.eye.slice();
+  if (innerWidth < innerHeight && name !== 'wide') { const k = 1.55; for (let i = 0; i < 3; i++) eye[i] = at[i] + (eye[i] - at[i]) * k; eye[1] += 0.015; }
   if (near && name !== 'wide') { const k = 0.6 * (1 - bd / 0.3); for (let i = 0; i < 3; i++) at[i] += (best.body.pos[i] - at[i]) * k; }
-  return { eye: c.eye.slice(), at, focusOn: near ? best.body.pos : c.at };
+  return { eye, at, focusOn: near ? best.body.pos : c.at };
 }
 // attract mode: cut to a set-piece camera when a toy is about to pass it, otherwise ride with a toy
 let attractName = null, lastFeature = null;

@@ -15,3 +15,10 @@ Three weakest things, from screenshots of the chase, colander, books and sugar v
 2. The chase camera sat so close behind the toy that the bird filled the frame and hid the course. It now sits further back and higher, and looks ahead of the toy.
 3. The sugar shot faced the window and the varnished table glared white. The table's coat is thinner and rougher, and the sugar camera now looks away from the window, so the grains catch the sun from behind the lens.
 Also: a darker scrim behind the title so the hint reads over the bright wall.
+
+## Round 2 (5 Dec 2026)
+Checked at phone size (375×812) and at link-preview size (1200×630).
+1. On a tall phone screen the set-piece cameras saw only the nearest prop (the book spines filled the screen and the toys were out of frame). In portrait the set-piece cameras now step back half as far again along their line of sight, and the chase camera sits further back.
+2. No link-preview picture: `share/og.jpg` is now a low shot of the four toys from the side away from the window, and `share/books.jpg` is the climb up the books.
+3. No home page card: added, with a link to the four toys lined up.
+Checked on the phone: the gauge, countdown and status line fit and read; winding by press and hold works.
