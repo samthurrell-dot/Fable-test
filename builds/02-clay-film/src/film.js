@@ -12,7 +12,7 @@ export const FPS = 12, LENGTH = 14, PICTURES = FPS * LENGTH;
 export const R = 1.35;                       // the ball we start and end with
 
 // teapot measures, in units of the body radius (the shader uses the same numbers)
-export const TEAPOT = { pivot: 1.08, tip: [1.95, 1.85], lid: 1.82, cupH: 0.8 };
+export const TEAPOT = { pivot: 0.8, tip: [1.95, 1.85], lid: 1.82, cupH: 0.8 };
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const ease = (x) => x * x * (3 - 2 * x);                    // slow out, slow in

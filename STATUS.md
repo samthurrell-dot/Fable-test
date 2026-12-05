@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 5 Dec 2026 (build 01 Wind-up derby, round 4)
+Last updated: 5 Dec 2026 (build 02 Clay, round 4)
 
 ## Done
 - [x] Reviewed the 15 Maker Skool prompts and the video of results.
@@ -11,7 +11,10 @@ Last updated: 5 Dec 2026 (build 01 Wind-up derby, round 4)
 - [x] Harvest of 15-popup-book (13 Nov 2026, Fable 5.2): three technique cards, each with its engine copied unchanged, a demo, and a prompt snippet. `knowledge/paper-fold-kinematics` (fold.js, spine.js, and the recipe for the two paper checks), `knowledge/card-mesh-atlas` (cardmesh.js, atlas.js), `knowledge/paper-renderer` (paperlight.js, papershaders.js, glkit.js, mat4.js). Listed in `knowledge/INDEX.md`. All three demos load with no console errors at desktop size and 390 px wide on this PC. Not done: step 6 of the skill (see Next).
 
 ## In progress
-- **01-wind-up-derby** – v1 + four rounds done and working on `main` (5 Dec 2026, Opus 5.5). Four tin toys race three laps round a kitchen table; hold to wind, let go to run; photo finish. Light baked in WebGL2 at load (no Blender). What is not checked (sound by ear, a real phone, the duck's legs in motion) is at the bottom of `builds/01-wind-up-derby/ROUNDS.md`. Next: build 02, then the other unbuilt prompts in number order (Sam asked on 5 Dec 2026 for every untried prompt to be built in turn).
+- **01-wind-up-derby** – v1 + four rounds done and working on `main` (5 Dec 2026, Opus 5.5). Four tin toys race three laps round a kitchen table; hold to wind, let go to run; photo finish. Light baked in WebGL2 at load (no Blender). What is not checked (sound by ear, a real phone, the duck's legs in motion) is at the bottom of `builds/01-wind-up-derby/ROUNDS.md`. 
+
+- **02-clay-film** – v1 + four rounds done and working on `main` (5 Dec 2026, Opus 5.5). A 14 s plasticine stop-motion film ray marched live (no Blender or ffmpeg here), with the posing script beside it. What is open is at the bottom of its ROUNDS.md. New test tool `tools/cdp.py` (headless Edge on the real GPU, Python standard library only): use it for page screenshots on this PC. Warning: heavy test renders back to back reset this PC's GPU once and blocked WebGL in the app's browser pane until restart.
+- **Build queue (Sam, 5 Dec 2026):** build every untried Maker Skool prompt in number order: 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 14 next (01, 02, 13, 15 done).
 
 - **13-tree-seasons** – v1 + five rounds done and working on `main` (1 look, 2 speed, 3 look, 4 life, 5 polish: jointed squirrel, songbird soundscape, cloud shadows, gusts, wood on the ridge, glow, sharp 30 fps mode, link-preview picture). Sam is steering it by eye and ear: read his briefs at the top of rounds 4 and 5 in ROUNDS.md before changing anything. He has approved the tree, the birds and the wind sound; leave those alone unless he asks. What is still open is at the bottom of `builds/13-tree-seasons/ROUNDS.md`.
   - Why 13 was run first and not 06: it is the shortest Fable-ranked run (55 min cap), needs no Blender and no downloads, and has the highest reuse score in `plan/viability.md`. 06 and 15 are still to run.
@@ -35,6 +38,7 @@ Last updated: 5 Dec 2026 (build 01 Wind-up derby, round 4)
 | Build | Model + effort | State | Rounds done | Link |
 |---|---|---|---|---|
 | 01-wind-up-derby | Opus 5.5, default effort | Works; game | v1 + 4 | https://samthurrell-dot.github.io/Fable-test/builds/01-wind-up-derby/ |
+| 02-clay-film | Opus 5.5, default effort | Works; showcase film | v1 + 4 | https://samthurrell-dot.github.io/Fable-test/builds/02-clay-film/ |
 | 13-tree-seasons | Fable 5.2, default effort | Works; showcase piece | v1 + 5 (4 asked) | https://samthurrell-dot.github.io/Fable-test/builds/13-tree-seasons/ |
 | 15-popup-book | Fable 5.2, default effort | Works; showcase piece | v1 + 5 (4 asked) | https://samthurrell-dot.github.io/Fable-test/builds/15-popup-book/ |
 | 16-bunker-billionaire | Fable 5.2 (v1, rounds 1-2), Opus 5.5 (rounds 3, 5-9), both (round 4) | Works; game prototype | v1 + 10 | https://samthurrell-dot.github.io/Fable-test/builds/16-bunker-billionaire/ |

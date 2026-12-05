@@ -152,9 +152,12 @@ void sCoil(vec3 p) {
   {
     float len = max(K - B, 0.0);
     float h = len > 1e-4 ? clamp((q.x - B) / len, 0.0, 1.0) : 0.0;
-    vec3 c = vec3(B + len * h, w, 0.0), o = q - c;
-    o.y /= 1.0 - 0.18 * lift;                       // a snail's foot is a little flat
-    add((length(o) - w) * (1.0 - 0.18 * lift), MAIN, vec3((B + len * h) * 0.55, r2(o.yz, roll)), 0.0);
+    vec3 c = vec3(B + len * h, w, 0.0), o = q - c, ot = o;
+    // a snail's foot is a little flat, but round where it runs into the shell (no step there)
+    float fl = 0.18 * lift * smoothstep(0.0, 1.6, q.x - B);
+    o.y /= 1.0 - fl;
+    // (the marble uses the unflattened place, the same frame as the shell's, so no seam where they meet)
+    add((length(o) - w) * (1.0 - fl), MAIN, vec3((B + len * h) * 0.55, r2(ot.yz, roll)), 0.0);
   }
   if (neck > 1e-3) {
     vec3 ba = H - Kp; float h = clamp(dot(q - Kp, ba) / dot(ba, ba), 0.0, 1.0); vec3 o = q - Kp - ba * h;
@@ -174,7 +177,10 @@ void sCoil(vec3 p) {
     vec3 C = vec3(B, w + R0, 0.0), v = q - C;
     float rho = length(v.xy);
     float ph0 = atan(-v.x, -v.y); if (ph0 < 0.0) ph0 += 2.0 * PI;
-    float best = 1e5; vec3 bq = q;
+    // the round start of the outer turn, where it rises off the foot: past this point the spiral's
+    // angle wraps round, and without the cap the distance would jump there (a hairline crack)
+    vec3 P0 = C - vec3(0.0, R0, 0.0);
+    float best = length(q - P0) - w; vec3 bq = vec3(S * 0.55, r2(vec2(q.y - P0.y, q.z), roll));
     for (int k = ZERO; k < 3; k++) {
       float ph = ph0 + 2.0 * PI * float(k);
       if (ph > wind) break;
@@ -189,7 +195,8 @@ void sCoil(vec3 p) {
     vec3 Pe = C + r1 * vec3(-sin(wind), -cos(wind), 0.0);
     float de = length(q - Pe) - w * 0.45;
     if (de < best) { best = de; bq = vec3(0.0, (q - Pe).yz); }
-    add(best, MAIN, bq, 0.14);
+    // (a wide smooth join: the thumb smoothed the coil where the shell starts)
+    add(best, MAIN, bq, 0.4);
   }
   gCrease = 0.0;   // one rolled coil: its joins are not bends, so no cracks there
   // pressed back into a lump
@@ -200,7 +207,10 @@ void sCoil(vec3 p) {
 void sSplit(vec3 p) {
   vec3 qa = p - uP[0].xyz, qb = p - uP[2].xyz;
   add(sdEll(qa, uP[1].xyz), MAIN, qa, 0.0);
-  add(sdEll(qb, uP[3].xyz), MAIN, qb + vec3(3.1, 0.0, 1.7), max(uP[0].w, 0.0));
+  // while the two halves are still one lump they share one pattern; as they part, the second
+  // half's marble drifts to its own, so the colours do not jump at the first pull
+  float sep = smoothstep(0.0, 2.5, length(uP[0].xyz - uP[2].xyz));
+  add(sdEll(qb, uP[3].xyz), MAIN, qb + vec3(3.1, 0.0, 1.7) * sep, max(uP[0].w, 0.0));
 }
 
 #define TP_PIVOT ${f(TEAPOT.pivot)}
@@ -212,6 +222,9 @@ void sTea(vec3 p) {
   vec2 pv = vec2(TP_PIVOT * bR, 0.0); q.xy = r2(q.xy - pv, uP[1].w) + pv;    // tipped forward over its front edge
   vec3 br = mix(vec3(uP[2].x), vec3(1.22, 0.9, 1.22) * bR, g);
   add(sdEll(q - vec3(0.0, br.y, 0.0), br), MAIN, q, 0.0);
+  // a flat foot pressed onto the mat: the pot tips over the foot's front edge, so it stays on the mat
+  float gf = smoothstep(0.2, 0.7, g);
+  if (gf > 0.0) add(sdRCyl(q - vec3(0.0, 0.12 * bR, 0.0), TP_PIVOT * bR * gf, 0.12 * bR, 0.04 * bR), MAIN, q, 0.18 * bR);
   float gs = smoothstep(0.1, 0.65, g);
   if (gs > 0.0) {
     vec3 s0 = vec3(0.86, 0.66, 0.0) * bR, s1 = mix(s0, vec3(1.45, 1.12, 0.0) * bR, gs), s2 = mix(s0, TP_TIP * bR, gs);

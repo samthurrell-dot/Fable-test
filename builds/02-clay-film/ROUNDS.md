@@ -60,3 +60,23 @@ Weakest three, judged on the whole page (desktop 1280×720 and a 390 px phone), 
 Also: resolution only adapts once every clay program is built (building slows the page).
 New test tool `tools/cdp.py`: drives headless Edge on the real GPU over the DevTools protocol
 with only Python's standard library (page screenshots, phone size with touch, keys, taps).
+
+## Round 4
+Weakest three, from strips of consecutive pictures and full-size stills:
+1. **The teapot floated** when it tipped to pour (it turned about a point under its round
+   bottom). It now has a flat foot pressed onto the mat and tips over the foot's front edge, as
+   a real pot does; the spout and cup follow.
+2. **A seam where the snail's shell meets its foot**: the foot was flattened and the shell round,
+   the foot's marble used flattened coordinates, and the spiral's distance jumped where its
+   angle wraps. Now the flattening fades in away from the join, the marble uses the same frame,
+   the shell has a round start cap and a wide smooth join. No seam.
+3. **The marble jumped** at the first pull of "pull apart". The two halves now share one pattern
+   while they are still one lump; the second half's marble drifts to its own as they part.
+
+Also: link-preview picture (`share/og.jpg`, the pour) and a home page card.
+
+## Still open
+- On this PC's Intel UHD 615 the film plays at about half resolution and is soft; paused pictures
+  refine to sharp. Not seen on a stronger GPU or a real phone.
+- Sound not heard by ear (made in code; levels not measured).
+- The squash from snail to lump is a blend of shapes, not a true press.
