@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>compile test</title>
+<pre id="o">compiling…</pre>
+<script type="module">
+// Test helper: time how long each shader program of a build takes to compile, one at a time.
+// Use: tools/compile-test.html?m=../builds/02-clay-film/src/shaders.js&p=SET_FS,CLAY_FS
+const q = new URLSearchParams(location.search);
+const mod = await import(q.get('m') + '?v=' + Date.now());
+const gl = document.createElement('canvas').getContext('webgl2');
+const ext = gl.getExtension('KHR_parallel_shader_compile');
+const out = [];
+window.__res = out;
+for (const name of q.get('p').split(',')) {
+  const t0 = performance.now();
+  const vs = gl.createShader(gl.VERTEX_SHADER); gl.shaderSource(vs, mod.QUAD_VS); gl.compileShader(vs);
+  const fs = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(fs, mod[name]); gl.compileShader(fs);
+  const p = gl.createProgram(); gl.attachShader(p, vs); gl.attachShader(p, fs); gl.linkProgram(p);
+  while (ext && !gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)) { await new Promise((r) => setTimeout(r, 50)); if (performance.now() - t0 > 120000) break; }
+  const ok = gl.getProgramParameter(p, gl.LINK_STATUS);
+  out.push(`${name}: ${Math.round(performance.now() - t0)} ms ${ok ? 'ok' : 'FAILED ' + gl.getShaderInfoLog(fs) + gl.getProgramInfoLog(p)}`);
+  document.getElementById('o').textContent = out.join('\n');
+}
+out.push('done');
+document.getElementById('o').textContent = out.join('\n');
+</script>

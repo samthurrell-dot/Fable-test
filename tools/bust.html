@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>refresh</title>
+<script>
+// Test helper: re-fetch a build's files past the browser cache, then open the page.
+// Use: tools/bust.html?b=02-clay-film&files=src/main.js,src/render.js&go=?t=1
+(async () => {
+  const q = new URLSearchParams(location.search), b = q.get('b');
+  for (const f of (q.get('files') || '').split(',').filter(Boolean)) await fetch(`../builds/${b}/${f}`, { cache: 'reload' });
+  location.replace(`../builds/${b}/${q.get('go') || ''}`);
+})();
+</script>

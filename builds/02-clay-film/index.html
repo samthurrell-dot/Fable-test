@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clay: a stop-motion film made by code</title>
+<meta name="description" content="Fourteen seconds of plasticine on a cutting mat: a ball rolls into a snail, is pulled into a teapot and a cup, becomes a whale that dives into the desk, and comes back up as a rocket. Every picture is made by the script beside it.">
+<meta name="theme-color" content="#151311">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Clay: a stop-motion film made by code">
+<meta property="og:description" content="Plasticine on a cutting mat, under a desk lamp, shot on twos. A ball becomes a snail, a teapot, a whale and a rocket, and a ball again. The script that makes each picture plays beside it.">
+<meta property="og:image" content="https://samthurrell-dot.github.io/Fable-test/builds/02-clay-film/share/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a5446'/%3E%3Cellipse cx='16' cy='19' rx='10' ry='8' fill='%23c0531f'/%3E%3Cpath d='M9 18c3-3 8-4 13-1' stroke='%23e3cfa2' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="modulepreload" href="src/main.js">
+<link rel="modulepreload" href="src/render.js">
+<link rel="modulepreload" href="src/shaders.js">
+<link rel="modulepreload" href="src/film.js">
+<link rel="modulepreload" href="src/sound.js">
+<link rel="modulepreload" href="engine/glkit.js">
+<style>
+  :root { --bg: #151311; --ink: rgba(244, 236, 222, 0.92); --soft: rgba(244, 236, 222, 0.55); --line: rgba(244, 236, 222, 0.16); --code: clamp(320px, 34vw, 560px); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font-family: Georgia, 'Times New Roman', serif; -webkit-font-smoothing: antialiased; }
+  body { display: grid; grid-template-columns: 1fr var(--code); }
+  body.nocode { grid-template-columns: 1fr 0; }
+  #stage { position: relative; overflow: hidden; min-height: 0; }
+  #film { position: absolute; display: block; background: #000; opacity: 0; transition: opacity 0.6s; cursor: pointer; }
+  .ready #film { opacity: 1; }
+  #scrub { position: absolute; height: 26px; padding: 0 14px; opacity: 0; transition: opacity 0.25s; display: flex; align-items: center; }
+  #stage:hover #scrub, #stage.paused #scrub, #stage.scrubbing #scrub, #stage.touched #scrub { opacity: 1; }
+  #track { position: relative; flex: 1; height: 26px; cursor: pointer; touch-action: none; }
+  #track::before { content: ''; position: absolute; left: 0; right: 0; top: 12px; height: 2px; background: rgba(255, 255, 255, 0.28); }
+  #playhead { position: absolute; left: 0; top: 12px; height: 2px; width: 0; background: rgba(255, 246, 228, 0.95); }
+  #sound { position: absolute; right: 14px; top: 12px; font: 14px Georgia, serif; color: var(--ink); background: rgba(20, 17, 14, 0.5); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 999px; padding: 8px 14px; min-height: 40px; cursor: pointer; opacity: 0.75; }
+  #sound:hover, #sound:focus-visible, #showcode:hover { opacity: 1; outline: none; }
+  #showcode { display: none; position: absolute; right: 14px; top: 60px; font: 14px Georgia, serif; color: var(--ink); background: rgba(20, 17, 14, 0.5); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 999px; padding: 8px 14px; min-height: 40px; cursor: pointer; opacity: 0.6; }
+  .nocode #showcode { display: block; }
+  aside { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: #1a1714; overflow: hidden; }
+  .nocode aside { display: none; }
+  aside header { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  aside h1 { margin: 0; font-size: 16px; font-weight: normal; font-style: italic; }
+  aside header p { margin: 0; font-size: 13px; color: var(--soft); flex-basis: 100%; }
+  #now { font: 12px ui-monospace, Consolas, monospace; color: #e8b46a; }
+  #codebtn { margin-left: auto; font: 13px Georgia, serif; color: var(--soft); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; min-height: 32px; cursor: pointer; }
+  #codewrap { flex: 1; overflow: auto; padding: 10px 0 40vh; }
+  #code { margin: 0; font: 11.5px/1.55 ui-monospace, Consolas, 'Courier New', monospace; color: rgba(236, 228, 214, 0.6); white-space: pre; }
+  .ln { padding: 0 16px; transition: background 0.3s, color 0.3s; }
+  .ln.on { background: rgba(232, 180, 106, 0.11); color: rgba(250, 242, 228, 0.96); box-shadow: inset 2px 0 0 #e8b46a; }
+  .k { color: #c99e6e; } .s { color: #a6c48c; } .n { color: #d8a0a0; } .c { color: rgba(220, 210, 190, 0.42); font-style: italic; }
+  .ln.on .c { color: rgba(240, 225, 200, 0.75); }
+  #loading { position: absolute; left: 0; right: 0; top: 46%; text-align: center; font-style: italic; color: var(--soft); }
+  #stats { position: absolute; left: 12px; top: 12px; font: 12px ui-monospace, Consolas, monospace; color: #fff; text-shadow: 0 1px 4px #000; }
+  #error { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: var(--bg); }
+  [hidden] { display: none !important; }
+  @media (max-aspect-ratio: 1/1) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    body.nocode { grid-template-rows: 1fr 0; }
+    #stage { aspect-ratio: 16 / 9; width: 100%; }
+    .nocode #stage { aspect-ratio: auto; height: 100%; }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+    #code { font-size: 10.5px; }
+  }
+</style>
+</head>
+<body>
+<main id="stage">
+  <canvas id="film" aria-label="A stop-motion film of plasticine on a cutting mat. Click or press Space to pause."></canvas>
+  <div id="scrub"><div id="track" role="slider" aria-label="Scrub through the film"><div id="playhead"></div></div></div>
+  <button id="sound" type="button" aria-pressed="false">Enable sound</button>
+  <button id="showcode" type="button">Show the script</button>
+  <div id="loading" role="status">Setting out the desk…</div>
+  <div id="stats" hidden></div>
+</main>
+<aside aria-label="The script that makes the film">
+  <header>
+    <h1>Clay, and the script that makes it</h1>
+    <button id="codebtn" type="button">Hide code (C)</button>
+    <p>Each picture is made by <code>pose()</code> below. The lit part is making what you see now. Space pauses.</p>
+    <span id="now"></span>
+  </header>
+  <div id="codewrap"><pre id="code"></pre></div>
+</aside>
+<div id="error" hidden></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
