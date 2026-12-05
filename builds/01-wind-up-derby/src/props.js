@@ -4,7 +4,7 @@
 // Materials: { kind: 'wood'|'paint'|'ceramic'|'metal'|'cloth'|'paper'|'butter'|'glow', tex, data, rough, metal, coat }
 
 import { lathe, roundedBox, tube, slab, merge, transform, T, S, RX, RY, RZ, M } from '../engine/mesh.js';
-import { BOOKS, RAMP_UP, RAMP_DOWN, JUMP, DISH, BUTTER, SUGAR, COLANDER, POTS, COURSE, linePoint, lineDir } from './course.js';
+import { SEESAW, BOOKS, RAMP_UP, RAMP_DOWN, JUMP, DISH, BUTTER, SUGAR, COLANDER, POTS, COURSE, CYLINDERS, LINE, linePoint, lineDir } from './course.js';
 
 const PI = Math.PI;
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
@@ -79,7 +79,51 @@ function paintTable() {
   const gr = dx.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, W * 0.45);
   gr.addColorStop(0, 'rgba(0,0,0,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
   dx.fillStyle = gr; dx.fillRect(0, 0, W, H);
+  paintCourse(cx, dx, W, H, r);
   return { tex: col, data: dat };
+}
+
+// The course marked out on the table with strips of blue painter's tape down both edges, torn off the
+// roll in short lengths (so the bends are a run of straight pieces), and left off where a prop stands.
+function paintCourse(cx, dx, W, H, r) {
+  const { x0, x1, z0, z1 } = TABLE;
+  const px = (x, z) => [((x - x0) / (x1 - x0)) * W, ((z - z0) / (z1 - z0)) * H];
+  const inBox = (x, z, cx0, cz0, hx, hz) => Math.abs(x - cx0) < hx && Math.abs(z - cz0) < hz;
+  const blocked = (x, z) =>
+    inBox(x, z, (RAMP_UP.x0 + RAMP_DOWN.x0) / 2, BOOKS.z, (RAMP_DOWN.x0 - RAMP_UP.x0) / 2 + 0.01, BOOKS.wide / 2 + 0.01) ||
+    inBox(x, z, JUMP.x, (JUMP.z0 + DISH.z - DISH.b) / 2, 0.11, (JUMP.z0 - (DISH.z - DISH.b)) / 2 + 0.01) ||
+    inBox(x, z, SEESAW.x - SEESAW.d, SEESAW.z, SEESAW.a + 0.012, SEESAW.b + 0.01) ||
+    CYLINDERS.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + 0.016) ||
+    inBox(x, z, COLANDER.x, COLANDER.z, COLANDER.r + 0.01, 0.07);
+  const off = 0.088, piece = 0.075, gap = 0.012, tapeW = 0.017 / (x1 - x0) * W;
+  const strips = [];
+  for (let s0 = 0; s0 < LINE.L; s0 += piece + gap) {
+    for (const side of [-1, 1]) {
+      const pts = [];
+      for (let k = 0; k <= 4; k++) {
+        const s = s0 + (piece * k) / 4, p = linePoint(s), d = lineDir(s);
+        const x = p[0] - d[1] * off * side, z = p[1] + d[0] * off * side;
+        if (blocked(x, z)) { pts.length = 0; break; }
+        pts.push([x, z]);
+      }
+      if (pts.length < 2) continue;
+      // a torn length is straight: from its first point to its last, with a little wobble
+      const a = px(...pts[0]), b = px(...pts[pts.length - 1]);
+      const j = () => (r() - 0.5) * 2.5;
+      strips.push([a[0] + j(), a[1] + j(), b[0] + j(), b[1] + j(), 0.82 + r() * 0.12]);
+    }
+  }
+  for (const [ax, ay, bx, by, alpha] of strips) {
+    cx.lineCap = 'butt';
+    cx.strokeStyle = `rgba(58,104,168,${alpha})`; cx.lineWidth = tapeW;
+    cx.beginPath(); cx.moveTo(ax, ay); cx.lineTo(bx, by); cx.stroke();
+    cx.strokeStyle = 'rgba(120,96,60,0.25)'; cx.lineWidth = 1;
+    const nx = -(by - ay), ny = bx - ax, nl = Math.hypot(nx, ny) || 1, o = tapeW / 2;
+    for (const sg of [-1, 1]) { cx.beginPath(); cx.moveTo(ax + nx / nl * o * sg, ay + ny / nl * o * sg); cx.lineTo(bx + nx / nl * o * sg, by + ny / nl * o * sg); cx.stroke(); }
+    // data: tape sits a hair proud and is matt
+    dx.strokeStyle = 'rgb(175,215,0)'; dx.lineWidth = tapeW;
+    dx.beginPath(); dx.moveTo(ax, ay); dx.lineTo(bx, by); dx.stroke();
+  }
 }
 
 function tableMesh() {
@@ -284,9 +328,9 @@ export function buildProps() {
   const jlen = Math.hypot(JUMP.z0 - JUMP.z1, JUMP.h1 - JUMP.h0) + 0.006, jang = Math.atan2(JUMP.h1 - JUMP.h0, JUMP.z0 - JUMP.z1);
   const cardMat = { kind: 'paper', tex: cardTex(), rough: 0.85 };
   const cth = 0.0016;
-  add('card', transform(roundedBox(0.125, cth, jlen, 0.0005, { n: 2, uvRect: [0, 0, 1, 1] }), M(T(JUMP.x, (JUMP.h0 + JUMP.h1) / 2 - cth / 2, (JUMP.z0 + JUMP.z1) / 2), RX(jang))), cardMat);
+  add('card', transform(roundedBox(JUMP.b * 2 + 0.004, cth, jlen, 0.0005, { n: 2, uvRect: [0, 0, 1, 1] }), M(T(JUMP.x, (JUMP.h0 + JUMP.h1) / 2 - cth / 2, (JUMP.z0 + JUMP.z1) / 2), RX(jang))), cardMat);
   const mb = matchLabel();
-  add('matchbox', transform(roundedBox(0.053, 0.03, 0.036, 0.001, { n: 2, uvRect: [[0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1]] }), M(T(JUMP.x, 0.015, JUMP.z1 + 0.014), RY(PI / 2), RZ(PI / 2))), { kind: 'paper', tex: mb, rough: 0.75 });
+  add('matchbox', transform(roundedBox(0.053, 0.03, 0.036, 0.001, { n: 2, uvRect: [[0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1]] }), M(T(JUMP.x, 0.015, JUMP.box), RY(PI / 2), RZ(PI / 2))), { kind: 'paper', tex: mb, rough: 0.75 });
 
   // butter dish (rim walls and a floor) and the butter
   const dishMat = { kind: 'ceramic', color: [0.95, 0.94, 0.9], rough: 0.1, coat: 1 };
@@ -300,6 +344,15 @@ export function buildProps() {
   ];
   add('dish', merge(dishParts), dishMat);
   add('butter', transform(roundedBox(BUTTER.a * 2, BUTTER.h - DISH.floor, BUTTER.b * 2, 0.003, { n: 4, uvRect: [0, 0, 1, 1] }), T(BUTTER.x, DISH.floor + (BUTTER.h - DISH.floor) / 2, BUTTER.z)), { kind: 'butter', tex: butterTex(), rough: 0.35, sss: 1 });
+
+  // the see-saw: a bread board on a rolling pin; the board moves, so it is drawn with its own pose
+  const SS = SEESAW;
+  add('see-saw board', transform(roundedBox(SS.a * 2, SS.th, SS.b * 2, 0.0022, { n: 3 }), T(-SS.d, SS.th / 2, 0)),
+    { kind: 'wood', tex: tt.tex, data: tt.data, rough: 0.5, uvScale: [0.25, 0.25], tint: [1.1, 0.98, 0.84] },
+    { pose: () => M(T(SS.x, SS.pin, SS.z), RZ(SS.tilt)) });
+  const pr = SS.pin / 2;
+  const pinProf = [[0, -0.16], [0.006, -0.16], [0.0065, -0.125], [0.005, -0.118], [pr - 0.001, -0.112], [pr, -0.108], [pr, 0.108], [pr - 0.001, 0.112], [0.005, 0.118], [0.0065, 0.125], [0.006, 0.16], [0, 0.16]];
+  add('rolling pin', transform(lathe(pinProf, { seg: 32 }), M(T(SS.x, pr, SS.z), RX(PI / 2))), { kind: 'wood', tex: tt.tex, data: tt.data, rough: 0.4, coat: 0.3, uvScale: [0.06, 0.25], tint: [1.15, 1.02, 0.86] });
 
   // sugar bowl on its side and a teaspoon
   const sbProf = [[0, 0], [0.025, 0], [0.027, 0.003], [0.036, 0.02], [0.04, 0.04], [0.041, 0.048], [0.0395, 0.0485], [0.035, 0.022], [0.026, 0.008], [0, 0.0075]];

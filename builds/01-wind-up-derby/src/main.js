@@ -195,7 +195,7 @@ let attractName = null, lastFeature = null;
 function pickAttractShot() {
   if (shotIndex % 2 === 1) {
     let best = null, bd = 0.42;
-    for (const name of ['books', 'sugar', 'colander', 'slalom', 'jump', 'start']) {
+    for (const name of ['books', 'sugar', 'colander', 'slalom', 'jump', 'seesaw', 'start']) {
       if (name === lastFeature) continue;
       const c = CAMERAS[name];
       for (const r of race.racers) {
@@ -299,6 +299,7 @@ function frame(now) {
     const near = r ? nearOf(r) : 1;
     if (e.type === 'go') { if (mode === 'race') { toast('Go!', 0.9); sound.event({ type: 'count', last: true }); } continue; }
     if (e.type === 'click' && r && !r.isPlayer && near < 0.4) continue;
+    if (e.type === 'seesaw') { const d = Math.hypot(e.x - cam.eye[0], e.z - cam.eye[2]); sound.event(e, Math.max(0, Math.min(1, 0.25 / (d + 0.05)))); shake = Math.max(shake, 0.3 * e.strength * (d < 0.4 ? 1 : 0)); continue; }
     sound.event(e, near);
     if (r && r.isPlayer) {
       if (e.type === 'slip') { toast('The spring slipped!', 1.4); shake = 1; }
@@ -306,6 +307,7 @@ function frame(now) {
       if (e.type === 'lap' && e.lap === COURSE.laps - 1) toast('Last lap', 1.2);
       if (e.type === 'bump') shake = Math.max(shake, Math.min(1, e.strength) * 0.6);
       if (e.type === 'hand') toast('Back on its feet', 1.0);
+      if (e.type === 'flick') toast('A flick to free it', 0.8);
     }
     if (e.type === 'finish' && mode === 'race' && photoTaken && r && r.isPlayer && !resultsShown) {
       toast(`You finished ${ordinal(e.place)}`, 1.6); sound.event({ type: 'lap' }); resultsAt = Math.min(resultsAt, race.time + 1.6);

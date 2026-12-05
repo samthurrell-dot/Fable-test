@@ -12,13 +12,15 @@ const CTRL = [
   [0.12, 0.445], [-0.02, 0.355], [-0.16, 0.445], [-0.30, 0.355], [-0.44, 0.42],
   [-0.62, 0.38], [-0.78, 0.27], [-0.86, 0.14],
   // jump, straight down the left side
-  [-0.875, 0.02], [-0.875, -0.12], [-0.86, -0.25], [-0.75, -0.36], [-0.55, -0.40],
+  [-0.875, 0.02], [-0.875, -0.12], [-0.865, -0.25], [-0.81, -0.35], [-0.72, -0.40],
+  // the see-saw board on the run-in to the line
+  [-0.55, -0.40], [-0.42, -0.40],
 ];
 
 export const COURSE = {
   laps: 3,
   tableHalf: [1.25, 0.8],
-  startX: -0.30,
+  startX: -0.12,
 };
 
 function catmull(p0, p1, p2, p3, t) {
@@ -97,23 +99,45 @@ function surface(o) {
 // Books: a stack of two, a hardback leaning up to it and another leaning down.
 export const BOOKS = { x: 0.47, z: -0.40, len: 0.20, wide: 0.25, h: 0.05 };
 surface({ x: BOOKS.x, z: BOOKS.z, a: BOOKS.len / 2, b: BOOKS.wide / 2, h0: BOOKS.h, tag: 'book' });
-// up ramp: from x 0.21 (on the table) to x 0.40 (resting on the stack)
-export const RAMP_UP = { x0: 0.13, x1: 0.405, z: -0.40, b: 0.085, h0: 0.006, h1: 0.062 };
-export const RAMP_DOWN = { x0: 0.80, x1: 0.535, z: -0.40, b: 0.085, h0: 0.006, h1: 0.062 };
+// The ramps lean on the ends of the stack with their top edges flush with the top book, so there is
+// no lip to climb at either end (a 12 mm lip there used to stop every toy with a low nose).
+export const RAMP_UP = { x0: 0.13, x1: BOOKS.x - BOOKS.len / 2, z: -0.40, b: 0.105, h0: 0.004, h1: BOOKS.h };
+export const RAMP_DOWN = { x0: 0.80, x1: BOOKS.x + BOOKS.len / 2, z: -0.40, b: 0.105, h0: 0.004, h1: BOOKS.h };
 for (const r of [RAMP_UP, RAMP_DOWN]) {
   const len = Math.abs(r.x1 - r.x0), dir = Math.sign(r.x1 - r.x0);
   surface({ x: (r.x0 + r.x1) / 2, z: r.z, yaw: dir > 0 ? 0 : Math.PI, a: len / 2, b: r.b, h0: (r.h0 + r.h1) / 2, slope: (r.h1 - r.h0) / len, tag: 'book' });
 }
 
 // Card ramp on a matchbox, then a butter dish across the line.
-export const JUMP = { x: -0.875, z0: 0.125, z1: 0.035, h0: 0.003, h1: 0.034 };
-surface({ x: JUMP.x, z: (JUMP.z0 + JUMP.z1) / 2, yaw: -Math.PI / 2, a: Math.abs(JUMP.z0 - JUMP.z1) / 2, b: 0.06, h0: (JUMP.h0 + JUMP.h1) / 2, slope: (JUMP.h1 - JUMP.h0) / Math.abs(JUMP.z0 - JUMP.z1), tag: 'card' });
+// The card is long enough that its end overhangs the dish rim: a slow toy drops into the dish
+// instead of stopping against the rim's outside wall.
+export const JUMP = { x: -0.875, z0: 0.165, z1: 0.012, h0: 0.003, h1: 0.038, b: 0.085, box: 0.047 };
+surface({ x: JUMP.x, z: (JUMP.z0 + JUMP.z1) / 2, yaw: -Math.PI / 2, a: Math.abs(JUMP.z0 - JUMP.z1) / 2, b: JUMP.b, h0: (JUMP.h0 + JUMP.h1) / 2, slope: (JUMP.h1 - JUMP.h0) / Math.abs(JUMP.z0 - JUMP.z1), tag: 'card' });
 export const DISH = { x: -0.89, z: -0.045, a: 0.105, b: 0.062, rim: 0.0105, floor: 0.0045, wall: 0.009 };
 surface({ x: DISH.x, z: DISH.z, a: DISH.a, b: DISH.b, h0: DISH.rim, tag: 'dish' });
 surface({ x: DISH.x, z: DISH.z, a: DISH.a - DISH.wall, b: DISH.b - DISH.wall, h0: DISH.floor, tag: 'dish', set: true, grip: 0.8 });
 // the butter block sits at the far end of the dish, mostly off the line
 export const BUTTER = { x: -0.952, z: -0.045, a: 0.03, b: 0.045, h: DISH.floor + 0.03 };
 surface({ x: BUTTER.x, z: BUTTER.z, a: BUTTER.a, b: BUTTER.b, h0: BUTTER.h, tag: 'butter', grip: 0.15, roll: 0.3 });
+
+// A bread board balanced on a rolling pin, on the run-in to the line. The pin sits east of the
+// board's middle, so an empty board rests with its west end down on the table (the end the toys
+// drive up). A toy past the pin tips it with a clack; when the toys leave it rocks back.
+export const SEESAW = { x: -0.52, z: -0.40, d: 0.02, a: 0.16, b: 0.085, pin: 0.031, th: 0.0055, mass: 0.06 };
+SEESAW.restUp = Math.asin(SEESAW.pin / (SEESAW.a + SEESAW.d));    // west end on the table
+SEESAW.restDown = -Math.asin(SEESAW.pin / (SEESAW.a - SEESAW.d)); // east end on the table
+SEESAW.tilt = SEESAW.restUp; SEESAW.spin = 0;
+const seesawSurface = { x: SEESAW.x - SEESAW.d, z: SEESAW.z, yaw: 0, a: SEESAW.a, b: SEESAW.b, h0: 0, slope: 0, tag: 'board', grip: 1.05, c: 1, s: 0 };
+surfaces.push(seesawSurface);
+export function setSeesaw(tilt) {
+  SEESAW.tilt = tilt;
+  const t = Math.tan(tilt);
+  seesawSurface.slope = t;
+  // height of the top face over the pin, then down to the board's middle
+  seesawSurface.h0 = SEESAW.pin + SEESAW.th / Math.cos(tilt) - t * SEESAW.d;
+  seesawSurface.a = SEESAW.a * Math.cos(tilt);
+}
+setSeesaw(SEESAW.restUp);
 
 // Spilled sugar on the far bend: the ground is the table, but rolling is hard and grip poor.
 export const SUGAR = { x: 0.95, z: 0.0, rx: 0.075, rz: 0.16 };
@@ -181,6 +205,20 @@ export const CYLINDERS = [
   ...POTS.map((p) => ({ x: p.x, z: p.z, r: p.r, h: p.h })),
 ];
 
+// Stretches where the toys go single file (their lanes squeeze to the middle): the card into the
+// butter dish and out over its far rim, and the see-saw board.
+const NARROW = [[sOf(-0.875, 0.24), sOf(-0.875, -0.16)], [sOf(-0.76, -0.39), sOf(-0.34, -0.40)]];
+export function laneScale(s) {
+  const L = LINE.L, ss = ((s % L) + L) % L;
+  for (const [a, b] of NARROW) {
+    const into = ((ss - a) % L + L) % L, len = ((b - a) % L + L) % L;
+    if (into < len) return 0.12;
+    const before = ((a - ss) % L + L) % L;
+    if (before < 0.12) return 0.12 + 0.88 * (before / 0.12);
+  }
+  return 1;
+}
+
 // The course in lap order, for the commentary line and the bots' planning.
 export const FEATURES = [
   { name: 'the books', s: sOf(0.13, -0.40), need: 0.45 },
@@ -188,15 +226,17 @@ export const FEATURES = [
   { name: 'the colander', s: sOf(0.46, 0.40), need: 0.0 },
   { name: 'the slalom', s: sOf(0.14, 0.44), need: 0.0 },
   { name: 'the butter dish', s: sOf(-0.875, 0.13), need: 0.55 },
+  { name: 'the see-saw', s: sOf(-0.71, -0.40), need: 0.4 },
 ];
 
 export const CAMERAS = {
-  start: { eye: [-0.52, 0.06, -0.62], at: [-0.30, 0.01, -0.40] },
+  start: { eye: [-0.34, 0.06, -0.62], at: [-0.12, 0.01, -0.40] },
+  seesaw: { eye: [-0.30, 0.13, -0.74], at: [-0.55, 0.02, -0.40] },
   books: { eye: [0.30, 0.085, -0.62], at: [0.47, 0.03, -0.40] },
   sugar: { eye: [0.84, 0.055, 0.27], at: [0.95, 0.005, 0.0] },
   colander: { eye: [0.70, 0.04, 0.42], at: [0.46, 0.03, 0.40] },
   slalom: { eye: [-0.08, 0.055, 0.70], at: [-0.08, 0.02, 0.40] },
   jump: { eye: [-0.62, 0.05, -0.12], at: [-0.88, 0.02, -0.04] },
-  finish: { eye: [-0.30, 0.03, -0.70], at: [-0.30, 0.02, -0.40] },
+  finish: { eye: [-0.12, 0.03, -0.70], at: [-0.12, 0.02, -0.40] },
   wide: { eye: [0.0, 0.62, -1.25], at: [0.0, 0.0, 0.02] },
 };

@@ -35,6 +35,15 @@ Followed the duck round a lap and ran eight bots-only races (`__sim(seed, 150)`)
 2. The bird never won: over four seeds it was last every time (66–76 s against 49–67 s). Its hop is a little longer; it now wins some races and the field finishes within about 15 s.
 3. The duck can tip at the card ramp. Left as it is: the toys are meant to tip, and the hand rights it within a second or two.
 
+## Round 5 (5 Dec 2026, after Sam's screen recording)
+Sam: "the racers get stuck on the course a lot and the track is very simple". His recording shows the beetle sitting on top of the books, again and again. A bench of six bots-only races (`handAt` events log where and why the hand was needed) found 70 rescues, and each toy spent 75–105 s stalled over the six races.
+1. The book ramps rested on top of the stack, so the way down began with a 12 mm lip that any toy with a low nose could not climb. The ramps now lean on the ends of the stack with their top edges flush with the top book, and are wider.
+2. Toys in the outer lane ran off the edge of the card into the butter dish and stopped against the dish's rim. The card is wider and longer (its end now hangs over the rim, resting on the matchbox), and the toys go single file on the card, through the dish and over the see-saw.
+3. A stuck toy waited 2.2 s for the hand. Now a fingertip flicks it free after 0.7 s; the hand comes only if that fails (1.8 s).
+Track: the course is now marked out with blue painter's tape down both edges, and there is a new set piece on the run-in to the line: a bread board on a rolling pin. The pin sits off the middle, so the board rests with its near end on the table; a toy past the pin tips it with a clack, and it rocks back when the toys leave. The start line moved 18 cm on to make room.
+Speeds evened out: the rocket was fastest by far once the books stopped holding everyone up. Its top speed is lower, the duck's a little higher, and the bird hops shorter and quicker and turns harder (longer hops made it overshoot the bends and fall off the table).
+After: six races, 2 rescues in all, stalled time 0.3–4 s per toy; the three wheeled toys finish within about 4 s of each other (33–40 s), the bird 37–55 s.
+
 ## Still open
 - Sound has not been heard on this PC (all of it is event-tied and quiet between events, as Sam likes).
 - Not tried on a real phone or a stronger graphics chip. Frame time on this PC: about 21–30 ms at 0.45–0.85 scale; the scale follows the frame time.

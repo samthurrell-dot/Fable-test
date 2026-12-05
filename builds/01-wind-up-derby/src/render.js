@@ -190,7 +190,8 @@ export function createRenderer(canvas, { toys, props, sugar, dust }) {
     gl.colorMask(true, true, true, true);
   }
   const IDENT = m4.identity();
-  const casters = statics.filter((s) => !s.far);
+  const casters = statics.filter((s) => !s.far && !s.pose);
+  const movers = statics.filter((s) => s.pose);
   depthPass(staticShadow, sunMat, casters);
   depthPass(dynShadow, sunMat, []);
 
@@ -249,7 +250,7 @@ export function createRenderer(canvas, { toys, props, sugar, dust }) {
       gl.useProgram(P.bakev.program);
       for (const s of vItems) {
         if (dd.mode === 0) continue;
-        setUniforms(gl, P.bakev, { ...u, uMode: 4, uBase: s.vbase, uWidth: VW, uHeight: VH });
+        setUniforms(gl, P.bakev, { ...u, uMode: 4, uBase: s.vbase, uWidth: VW, uHeight: VH, uModel: s.pose ? s.pose() : IDENT });
         gl.bindVertexArray(s.g.vao); gl.drawArrays(gl.POINTS, 0, s.g.nverts);
       }
       gl.disable(gl.BLEND);
@@ -371,7 +372,7 @@ export function createRenderer(canvas, { toys, props, sugar, dust }) {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, s.data || white);
       if (!s.g.bake) gl.vertexAttrib4f(4, 0.3, 0.27, 0.24, 1);
       setUniforms(gl, P.main, {
-        uModel: IDENT, uKind: { tin: 0, wood: 1, cloth: 2, paper: 2, paint: 2, ceramic: 3, metal: 4, butter: 5, glow: 6 }[m.kind], uLight: s.light,
+        uModel: s.pose ? s.pose() : IDENT, uKind: { tin: 0, wood: 1, cloth: 2, paper: 2, paint: 2, ceramic: 3, metal: 4, butter: 5, glow: 6 }[m.kind], uLight: s.light,
         uHasTex: s.tex ? 1 : 0, uHasData: s.data ? 1 : 0, uHoles: m.holes ? 1 : 0, uDots: m.dots ? 1 : 0, uBand: m.band ? 1 : 0,
         uColor: m.color || [1, 1, 1], uTint: m.tint || [1, 1, 1], uRough: m.rough ?? 0.5, uCoat: m.coat || 0, uStrength: m.strength || 1, uUVScale: m.uvScale || [1, 1],
       });
@@ -437,6 +438,7 @@ export function createRenderer(canvas, { toys, props, sugar, dust }) {
     gl.disable(gl.CULL_FACE);
     depthPass(dynShadow, sunMat, [], () => {
       for (const { parts } of allParts) for (const p of parts) { setUniforms(gl, P.depth, { uModel: p.model, uHoles: 0 }); draw(p.g); }
+      for (const m of movers) { setUniforms(gl, P.depth, { uModel: m.pose(), uHoles: 0 }); draw(m.g); }
     });
     // scene
     const vp = m4.multiply(f.proj, f.view);

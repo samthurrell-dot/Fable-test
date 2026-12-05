@@ -85,6 +85,15 @@ export function createSound() {
       }
       case 'hop': burst(2600, 4, 0.025, 0.05 * v, { send: 0.05 }); tone(1400, 0.05, 0.02 * v, { partials: [1, 2.7], send: 0.1 }); break;
       case 'hand': burst(500, 0.8, 0.12, 0.12 * v, { type: 'lowpass' }); tone(520, 0.2, 0.05 * v, { partials: [1, 2.4, 3.9] }); break;
+      // the board lands on the table: a dull wooden clack
+      case 'seesaw': {
+        const s = e.strength;
+        burst(900, 1.2, 0.05, 0.3 * s * v, { type: 'lowpass', send: 0.25 });
+        tone(210 + Math.random() * 30, 0.12, 0.12 * s * v, { partials: [1, 2.6, 4.1], decay: [0.1, 0.05, 0.03], send: 0.25 });
+        break;
+      }
+      // a fingertip flicks a stuck toy free
+      case 'flick': burst(2200, 3, 0.02, 0.1 * v, { send: 0.05 }); break;
       case 'rundown': tone(300, 0.15, 0.025 * v, { partials: [1, 3.1], send: 0.1 }); break;
       case 'count': tone(e.last ? 1568 : 1175, e.last ? 1.4 : 0.7, e.last ? 0.16 : 0.11, { partials: [1, 2.76, 5.4], decay: [e.last ? 1.4 : 0.7, 0.3, 0.12], send: 0.6 }); break;
       case 'lap': tone(1318, 0.6, 0.06 * v, { partials: [1, 2.76], decay: [0.6, 0.2] }); break;

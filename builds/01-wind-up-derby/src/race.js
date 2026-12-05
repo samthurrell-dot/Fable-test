@@ -6,7 +6,7 @@
 // order at the line.
 
 import { Body, stepWorld, quat, v3 } from '../engine/rigid.js';
-import { ground, sides, CYLINDERS, LINE, linePoint, lineDir, nearestS, FEATURES, COURSE } from './course.js';
+import { ground, sides, CYLINDERS, LINE, linePoint, lineDir, nearestS, FEATURES, COURSE, SEESAW, setSeesaw, laneScale } from './course.js';
 
 export const SPRING = {
   windRate: 0.85,       // turns of the key (as a share of full) per second of holding
@@ -83,11 +83,38 @@ export function createRace(toys, { seed = 1, player = -1 } = {}) {
       if (race.countdown <= 0) { race.phase = 'race'; race.startTime = race.time; emit({ type: 'go' }); }
     }
     for (const r of racers) control(r, h);
+    seesaw(h);
     for (let k = 0; k < SUB; k++) {
       for (const r of racers) motor(r, h / SUB);
       stepWorld(world, racers.map((r) => r.body), h / SUB, 2);
     }
     for (const r of racers) bookkeeping(r, h);
+  }
+
+  // The see-saw: the toys on the board and the board's own weight (its middle is west of the pin)
+  // turn it about the pin; it stops on the table at either end with a clack.
+  setSeesaw(SEESAW.restUp); SEESAW.spin = 0;
+  function seesaw(h) {
+    const g = 9.81, S = SEESAW;
+    let torque = S.mass * g * S.d * Math.cos(S.tilt), inertia = S.mass * ((2 * S.a) ** 2 / 12 + S.d * S.d);
+    for (const r of racers) {
+      const b = r.body;
+      if (r.groundTag !== 'board' || !(b.contacts > 0)) continue;
+      const u = b.pos[0] - S.x;
+      torque -= r.toy.phys.mass * g * u * Math.cos(S.tilt);
+      inertia += r.toy.phys.mass * u * u;
+    }
+    S.spin += (torque / inertia) * h;
+    // the pin is not a perfect bearing: the board swings firmly but does not fling toys off
+    S.spin = Math.max(-3.2, Math.min(3.2, S.spin * Math.exp(-h * 3)));
+    let t = S.tilt + S.spin * h;
+    if (t > S.restUp || t < S.restDown) {
+      const hit = Math.abs(S.spin);
+      t = Math.max(S.restDown, Math.min(S.restUp, t));
+      if (hit > 0.6) emit({ type: 'seesaw', strength: Math.min(1, hit / 5), x: S.x + (t > 0 ? -S.a : S.a), z: S.z });
+      S.spin = hit > 0.6 ? -S.spin * 0.22 : 0;
+    }
+    setSeesaw(t);
   }
 
   // what the toy does this step: wind or run, steer, bot thinking
@@ -128,7 +155,8 @@ export function createRace(toys, { seed = 1, player = -1 } = {}) {
     const s = r.lastS;
     const look = 0.11 + Math.hypot(b.v[0], b.v[2]) * 0.12;
     const tp = linePoint(s + look), td = lineDir(s + look);
-    const tx = tp[0] - td[1] * r.lane, tz = tp[1] + td[0] * r.lane;
+    const lane = r.lane * laneScale(s + look);
+    const tx = tp[0] - td[1] * lane, tz = tp[1] + td[0] * lane;
     const f = b.fwd();
     const yaw = Math.atan2(-f[2], f[0]);
     const want = Math.atan2(-(tz - b.pos[2]), tx - b.pos[0]);
@@ -160,7 +188,7 @@ export function createRace(toys, { seed = 1, player = -1 } = {}) {
         const hp = st.hop, k = 0.55 + 0.45 * tq;
         r.hopTimer = hp.period / (0.6 + 0.4 * tq);
         // the turn happens as the feet push off: face the line, then jump straight
-        const turn = Math.max(-0.55, Math.min(0.55, r.heading * 0.85));
+        const turn = Math.max(-0.8, Math.min(0.8, r.heading * 0.9));
         b.q = quat.mul(quat.axisAngle([0, 1, 0], turn), b.q);
         const f = b.fwd();
         const fl = Math.hypot(f[0], f[2]) || 1;
@@ -252,9 +280,22 @@ export function createRace(toys, { seed = 1, player = -1 } = {}) {
       const ax = v3.cross(up, [0, 1, 0]);
       b.w = v3.add(b.w, v3.mul(ax, h * 30));
     }
-    if (r.upsideDown > 1.4 || r.stuck > 2.2 || b.pos[1] < -0.2) {
+    // stuck against something while running: a flick of a finger first (forward, a little up and
+    // towards the line); the hand only if that does not free it
+    if (r.stuck > 0.7 && !r.flicked) {
+      r.flicked = true;
+      const d = lineDir(r.lastS), p = linePoint(r.lastS);
+      const tx = p[0] - d[1] * r.lane - b.pos[0], tz = p[1] + d[0] * r.lane - b.pos[2];
+      b.v = [d[0] * 0.28 + tx * 2, 0.32, d[1] * 0.28 + tz * 2];
+      emit({ type: 'flick', racer: r.index });
+    }
+    if (r.stuck === 0) r.flicked = false;
+    if (r.upsideDown > 1.4 || r.stuck > 1.8 || b.pos[1] < -0.2) {
       r.hand = 1;
-      place(r, r.lastS + (r.stuck > 2.2 ? 0.05 : 0), r.lane);
+      const why = b.pos[1] < -0.2 ? 'fell' : r.upsideDown > 1.4 ? 'over' : 'stuck';
+      emit({ type: 'handAt', racer: r.index, why, x: b.pos[0], z: b.pos[2], s: r.lastS, tag: r.groundTag });
+      place(r, r.lastS + (r.stuck > 1.8 ? 0.06 : 0), r.lane);
+      r.flicked = false;
       r.upsideDown = 0; r.stuck = 0;
       emit({ type: 'hand', racer: r.index });
     }

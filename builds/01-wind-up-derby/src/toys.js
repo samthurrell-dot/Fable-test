@@ -258,7 +258,7 @@ function bird() {
       ],
       spheres: [{ p: [0.008, 0.032 + Y, 0], r: 0.02 }, { p: [-0.016, 0.03 + Y, 0], r: 0.018 }],
     },
-    stats: { force: 0.0, top: 0.55, runSeconds: 7, hop: { up: 0.5, fwd: 0.92, period: 0.13 } }, upright: 9,
+    stats: { force: 0.0, top: 0.55, runSeconds: 7, hop: { up: 0.46, fwd: 0.94, period: 0.105 } }, upright: 9,
     ground: Y,
   };
 }
@@ -355,7 +355,7 @@ function rocket() {
       ],
       spheres: [{ p: [0.016, AX, 0], r: 0.015 }, { p: [-0.012, AX, 0], r: 0.017 }, { p: [-0.033, AX + 0.004, 0], r: 0.017 }],
     },
-    stats: { force: 0.3, top: 0.72, runSeconds: 6.2 },
+    stats: { force: 0.28, top: 0.64, runSeconds: 6.2 },
     ground: -WR,
   };
 }
@@ -448,7 +448,7 @@ function duck() {
       ],
       spheres: [{ p: [0.016, 0.02, 0], r: 0.016 }, { p: [-0.012, 0.024, 0], r: 0.02 }, { p: [0.012, 0.05, 0], r: 0.012 }],
     },
-    stats: { force: 0.3, top: 0.58, runSeconds: 8 },
+    stats: { force: 0.3, top: 0.63, runSeconds: 8 },
     ground: -RR,
   };
 }
