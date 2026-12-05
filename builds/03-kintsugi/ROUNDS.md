@@ -86,3 +86,21 @@ Weakest three (from a 1600x900 still and a live run at 1080p):
    by brightness, and the far gold is clamped.
 Checked: rest about 57 ms at scale 0.6 on the Intel UHD 615 at 1080p (the adaptive scale holds), the
 turntable stops in ?t= stills so they stay the same every time.
+
+## Round 5: harvest, phone lens, share
+Weakest three (from 390 px phone stills and the harvest checklist):
+1. **On a tall phone screen the far bowls had dotted edges**: the lens blur was sized by screen
+   height, so in portrait it was half again as wide as on a laptop and the 28 taps spread too thin.
+   The blur is now sized by the short side, and the smoothing pass widens with the blur.
+2. **The engines had no demos**: `demo/bowl.html` (the fracture map opened flat, with sliders for
+   every fracture setting, tap to strike, mend and strike again to see old seams hold or break) and
+   `demo/shardsim.html` (the fall from the front and from above, sliders for bounce, friction,
+   gravity, passes and the blow, and "Run back"). Both checked at desktop size and 390 px.
+3. **TECHNIQUES.md was half written**: now covers each engine with parameters, costs, why each
+   choice, mistakes fixed and known flaws.
+Also: share picture, icon and home page card.
+
+## Still open
+- Not checked on a real phone or a strong GPU; sound checked for errors, not by ear.
+- Crack hairlines alias a little before the pieces part.
+- Pieces in a heap do not all go to sleep; the 3.2 s cut-off hides it.

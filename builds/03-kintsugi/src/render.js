@@ -172,7 +172,7 @@ export async function createRenderer(canvas, { phone = false } = {}) {
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(emptyVao);
     // lens: how blurred each pixel is, a blurred copy at half size, then the mix and the print
-    const px = h / 1080;
+    const px = Math.min(h, w * 1.25) / 1080;     // blur sized to the short side on tall screens
     const maxCoc = LENS.maxCoc * px;
     gl.bindFramebuffer(gl.FRAMEBUFFER, cocT.fbo);
     gl.useProgram(progs.coc.program);

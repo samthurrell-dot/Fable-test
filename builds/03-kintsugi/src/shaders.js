@@ -473,8 +473,11 @@ in vec2 vUV;
 uniform sampler2D uSrc;
 out vec4 o;
 void main() {
-  vec2 t = 1.0 / vec2(textureSize(uSrc, 0));
-  vec4 c = texture(uSrc, vUV) * 4.0;
+  // the tent widens with the blur, so large blurs (far bowls on a tall phone screen) lose the
+  // dotted look of a sparse gather; alpha holds the blur radius in full-size pixels
+  vec4 m = texture(uSrc, vUV);
+  vec2 t = clamp(abs(m.a) * 0.5 / 4.0, 1.0, 4.0) / vec2(textureSize(uSrc, 0));
+  vec4 c = m * 4.0;
   c += (texture(uSrc, vUV + vec2(t.x, 0.0)) + texture(uSrc, vUV - vec2(t.x, 0.0)) + texture(uSrc, vUV + vec2(0.0, t.y)) + texture(uSrc, vUV - vec2(0.0, t.y))) * 2.0;
   c += texture(uSrc, vUV + t) + texture(uSrc, vUV - t) + texture(uSrc, vUV + vec2(t.x, -t.y)) + texture(uSrc, vUV + vec2(-t.x, t.y));
   o = c / 16.0;

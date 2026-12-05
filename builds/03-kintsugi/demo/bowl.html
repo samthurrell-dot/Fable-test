@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kintsugi engine: fracture map</title>
+<style>
+  body { margin: 0; background: #16130f; color: #e8e0d2; font: 14px/1.45 Georgia, serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 16px; }
+  h1 { font-weight: normal; font-size: 20px; margin: 0 0 4px; }
+  p { margin: 0 0 12px; color: #b8ad9c; }
+  canvas { width: 100%; background: #000; border-radius: 6px; touch-action: none; cursor: crosshair; display: block; }
+  .ctl { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px 18px; margin: 12px 0; }
+  label { display: grid; grid-template-columns: 1fr auto; font-size: 13px; color: #cfc4b2; }
+  label input { grid-column: 1 / 3; width: 100%; }
+  button { background: #2a241d; color: #eee2cf; border: 1px solid #5a4d3c; border-radius: 18px; padding: 8px 16px; font: inherit; margin: 0 8px 8px 0; min-height: 40px; }
+  #info { font: 12px/1.4 ui-monospace, monospace; color: #9d927f; }
+  a { color: #d7b56d; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Fracture map</h1>
+  <p>The bowl's wall opened flat: angle across, base (bottom) to rim (top). Each colour is a shard,
+  dark lines are new cracks, gold lines are old seams, red outlines are chips that fly off and are
+  filled with gold. Tap the map to strike there. <a href="../index.html">Back to the bowl</a></p>
+  <canvas id="c" width="1536" height="560"></canvas>
+  <div class="ctl" id="ctl"></div>
+  <button id="again">Mend and strike again</button><button id="fresh">New bowl</button>
+  <div id="info"></div>
+</main>
+<script type="module">
+import * as B from '../engine/bowl.js';
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const P = { seed: 7, ...B.FRACTURE };
+const SL = [
+  ['seeds', 'pieces at most', 4, 40, 1],
+  ['stretch', 'stretch along lines from the hit', 0.1, 1.2, 0.01],
+  ['wander', 'crack wander (m)', 0, 0.012, 0.0005],
+  ['near', 'seeds crowd near the hit (m)', 0.001, 0.02, 0.0005],
+  ['chips', 'small chips at the hit', 0, 10, 1],
+  ['chipReach', 'chip reach (m)', 0.002, 0.02, 0.0005],
+  ['minCells', 'smallest piece (cells)', 2, 60, 1],
+  ['oldBreak', 'old seam that breaks again', 0, 1, 0.05],
+  ['seed', 'random seed', 1, 99, 1],
+];
+const ctl = document.getElementById('ctl');
+for (const [k, name, lo, hi, st] of SL) {
+  const l = document.createElement('label');
+  l.innerHTML = `<span>${name}</span><b id="v_${k}">${P[k]}</b><input type="range" min="${lo}" max="${hi}" step="${st}" value="${P[k]}">`;
+  l.querySelector('input').oninput = (e) => { P[k] = +e.target.value; document.getElementById('v_' + k).textContent = P[k]; run(); };
+  ctl.appendChild(l);
+}
+let bowl = B.createBowl({ seed: 7 }), hitNode = B.nodeIndex(48, 44), fr = null, ms = 0, strikes = 0;
+function run() {
+  const t0 = performance.now();
+  fr = B.fracture(bowl, hitNode, P.seed * 101 + strikes * 17 + 3, P);
+  ms = performance.now() - t0;
+  draw();
+}
+const hue = (s) => `hsl(${(s * 137.5) % 360} 32% ${38 + (s * 53 % 22)}%)`;
+function draw() {
+  const W = cv.width, H = cv.height, cw = W / B.NT, ch = H / B.NV;
+  const Y = (j) => H - (j + 1) * ch;
+  for (let j = 0; j < B.NV; j++) for (let i = 0; i < B.NT; i++) {
+    const c = B.cellIndex(i, j), s = fr.label[c];
+    g.fillStyle = bowl.cellFill[c] ? '#b8913a' : hue(s);
+    g.fillRect(i * cw, Y(j), cw + 0.5, ch + 0.5);
+  }
+  // lines: new cracks dark, old seams gold (thin where they held)
+  g.lineCap = 'round';
+  for (let j = 0; j < B.NV; j++) for (let i = 0; i < B.NT; i++) {
+    const c = B.cellIndex(i, j);
+    for (const side of [0, 1]) {
+      const e = c * 2 + side;
+      if (side === 1 && j === B.NV - 1) continue;
+      const old = Number.isFinite(bowl.seamT[e]), crack = fr.walls[e];
+      if (!old && !crack) continue;
+      g.strokeStyle = crack ? '#0b0907' : '#e2b84f';
+      g.lineWidth = crack ? 2.2 : 1.6;
+      g.beginPath();
+      if (side === 0) { g.moveTo((i + 1) * cw, Y(j)); g.lineTo((i + 1) * cw, Y(j) + ch); }
+      else { g.moveTo(i * cw, Y(j)); g.lineTo((i + 1) * cw, Y(j)); }
+      g.stroke();
+    }
+  }
+  // lost chips
+  g.strokeStyle = '#ff5a3c'; g.lineWidth = 2;
+  for (let j = 0; j < B.NV; j++) for (let i = 0; i < B.NT; i++) {
+    const c = B.cellIndex(i, j);
+    if (fr.lost.includes(fr.label[c])) g.strokeRect(i * cw + 1, Y(j) + 1, cw - 2, ch - 2);
+  }
+  // the hit
+  const hi = hitNode % B.NT, hj = (hitNode / B.NT) | 0;
+  g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(hi * cw, H - hj * ch, 10, 0, 7); g.stroke();
+  // labels
+  g.fillStyle = 'rgba(255,255,255,0.5)'; g.font = '20px Georgia';
+  g.fillText('rim', 8, 24); g.fillText('base', 8, H - 10);
+  document.getElementById('info').textContent =
+    `${fr.nShards} shards, ${fr.lost.length} lost chips, mend ${bowl.gen}, fracture ${ms.toFixed(1)} ms ` +
+    `(bowl ${B.NT} x ${B.NV} cells)`;
+}
+cv.addEventListener('pointerdown', (e) => {
+  const r = cv.getBoundingClientRect();
+  const i = Math.round(((e.clientX - r.left) / r.width) * B.NT) % B.NT;
+  const j = Math.max(1, Math.min(B.NV - 1, Math.round((1 - (e.clientY - r.top) / r.height) * B.NV)));
+  hitNode = B.nodeIndex(i, j); run();
+});
+document.getElementById('again').onclick = () => {
+  B.smoothCracks(bowl, fr, 3);
+  B.mend(bowl, fr, B.goldTimes(bowl, fr));
+  strikes++;
+  hitNode = B.nodeIndex((hitNode % B.NT + 60 + strikes * 23) % B.NT, 30 + (strikes * 11) % 30);
+  run();
+};
+document.getElementById('fresh').onclick = () => { strikes = 0; bowl = B.createBowl({ seed: P.seed }); run(); };
+run();
+</script>
+</body>
+</html>
