@@ -6,7 +6,7 @@ import { STRIDE } from '../engine/bowl.js';
 
 export const BOARD = { x: 0.30, z: 0.26, thick: 0.028 };          // half width, half depth, thickness
 export const FLOOR_Y = -BOARD.thick;
-export const BENCH = { z: -0.56, depth: 0.15, top: 0.052, x: 0.40, thick: 0.024 };
+export const BENCH = { z: -0.56, depth: 0.15, top: 0.052, x: 0.56, thick: 0.024 };
 export const SHELF_X = [-0.2, 0.0, 0.2];                             // where the three kept bowls stand
 
 function pusher() {

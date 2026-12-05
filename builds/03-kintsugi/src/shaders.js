@@ -174,8 +174,9 @@ float shadowSoft(sampler2DShadow s, sampler2D raw, vec4 lp, float texelM, float 
 }
 
 // ---- the glaze: celadon over a grey stoneware body
-const vec3 CELADON_THIN = vec3(0.53, 0.62, 0.52);
-const vec3 CELADON_THICK = vec3(0.17, 0.36, 0.29);
+uniform vec3 uGlazeThin, uGlazeThick;   // this bowl's glaze: colour where thin and where it pools
+#define CELADON_THIN uGlazeThin
+#define CELADON_THICK uGlazeThick
 const vec3 BODY = vec3(0.50, 0.40, 0.31);          // fired body where bare (foot, broken faces)
 const vec3 BODY_FLASH = vec3(0.52, 0.28, 0.15);    // toasted where the kiln flame touched it
 const vec3 GOLD = vec3(1.0, 0.77, 0.36);
@@ -250,7 +251,7 @@ void main() {
       if (vGold.x > uFlow) discard;
     }
     // a lost chip being filled: the gold grows in from the edges of the gap
-    if (uForceGold > 0.5 && vnoise(vB * 700.0) * 0.8 + 0.1 > uFillShow) discard;
+    if (uForceGold > 0.5 && (vnoise(vB * 260.0) * 0.6 + vnoise(vB * 900.0) * 0.25) + 0.08 > uFillShow * 0.93) discard;
     {
       // gold lacquer: soft hammered surface, warm metal; still wet just behind the flowing edge
       float wet = kind > 3.5 ? smoothstep(0.08, 0.0, uFlow - vGold.x) * step(vGold.x, 1.5) * step(0.0, vGold.x) : 0.0;
@@ -273,7 +274,8 @@ void main() {
       float spec = D_GGX(max(dot(nb, h), 0.0), rough * rough + 0.02) * max(dot(nb, lk), 0.0) * 0.25;
       col = F * (env * mix(0.35, 1.0, shTop) + KEY_C * spec * shKey * 0.05);
       // gold powder on lacquer is not a mirror: the grains scatter warm light as well
-      col += GOLD * mix(GOLD, vec3(1.0), 0.35) * studioDiffuse(nb, shKey, shTop) * (0.3 - 0.2 * wet);
+      // (fills are flat, so they catch less of the studio: they get more of the powder's glow)
+      col += GOLD * mix(GOLD, vec3(1.0), 0.35) * studioDiffuse(nb, shKey, shTop) * (0.3 - 0.2 * wet) * (kind > 3.5 ? 1.0 : 1.7);
       // the lacquer under the gold shows dark at the very edge of a bead
       if (kind > 3.5) col *= mix(0.55, 1.0, smoothstep(1.0, 0.55, abs(vGold.z)));
       col += GOLD * 0.03 * wet;

@@ -90,8 +90,9 @@ function syncMeshes() {
     else cache.whole = wholeMesh(st.bowl);
   }
   // bowls on the bench
-  for (const [bowl, e] of cache.shelf) if (!st.retired.includes(bowl)) { e.mesh.dispose(); cache.shelf.delete(bowl); }
-  for (const bowl of st.retired) if (!cache.shelf.has(bowl)) cache.shelf.set(bowl, wholeMesh(bowl));
+  const keep = st.leaving ? [...st.retired, st.leaving] : st.retired;
+  for (const [bowl, e] of cache.shelf) if (!keep.includes(bowl)) { e.mesh.dispose(); cache.shelf.delete(bowl); }
+  for (const bowl of keep) if (!cache.shelf.has(bowl)) cache.shelf.set(bowl, wholeMesh(bowl));
 }
 
 // ---- camera
@@ -227,7 +228,7 @@ hud.sound.addEventListener('click', () => {
   hud.sound.textContent = on ? 'Sound on' : 'Enable sound';
   hud.sound.setAttribute('aria-pressed', on);
 });
-const STEP_LABEL = { rest: 'Break', crack: 'Gather', fall: 'Gather', broken: 'Gather', gather: 'Mend', hold: 'Mend', mend: 'Finish' };
+const STEP_LABEL = { retire: 'Next', rest: 'Break', crack: 'Gather', fall: 'Gather', broken: 'Gather', gather: 'Mend', hold: 'Mend', mend: 'Finish' };
 function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
 
 // ---- size and resolution
@@ -247,37 +248,63 @@ function buildFrame(dt) {
   const proj = M.perspective(c.fov, W / H, 0.02, 4.0), view = M.lookAt(c.eye, c.tgt, [0, 1, 0]);
   lastCam = { ...c, proj, view };
   const objects = statics.slice();
-  // bench bowls
-  st.retired.forEach((bowl, k) => {
+  // bench bowls. While a bowl retires: it is lifted over to the bench in an arc, the bench bowls
+  // slide along one place and the oldest leaves at the end; then the new bowl is set down.
+  const ru = st.phase === 'retire' ? Math.min(1, st.t / TIMING.retire) : -1;
+  const full = st.retired.length >= 3;
+  const slide = ru < 0 || !full ? 0 : ease(clamp((ru - 0.1) / 0.5, 0, 1));
+  const place = (bowl, x, y, z, turn, far) => {
     const e = cache.shelf.get(bowl);
     if (!e) return;
-    const x = SHELF_X[k + (3 - st.retired.length)];
-    const rot = quat.axisAngle([0, 1, 0], 0.7 + k * 2.1);
-    const p = [x, BENCH.top + cycle.LIFT, BENCH.z];
-    // centre is in the bowl's own frame: model = place * rotate * (shift by centre)
-    const m = M.multiply(quat.toMat(rot, p), M.multiply(translate(e.centre), M.identity()));
-    objects.push({ mesh: e.mesh, model: m, centre: e.centre, mat: 0, far: true, seed: bowl.seed, noShadow: true });
+    // centre is in the bowl's own frame: model = place * turn * (shift by centre)
+    const m = M.multiply(quat.toMat(quat.axisAngle([0, 1, 0], turn), [x, y, z]), translate(e.centre));
+    objects.push({ mesh: e.mesh, model: m, centre: e.centre, mat: 0, far, seed: bowl.seed, glaze: glazeOf(bowl.seed), noShadow: far });
+  };
+  const benchY = BENCH.top + cycle.LIFT;
+  st.retired.forEach((bowl, k) => {
+    const slot = k + (3 - st.retired.length);
+    const x = slot === 0 ? lerp(SHELF_X[0], -0.68, slide) : lerp(SHELF_X[slot], SHELF_X[slot - 1], slide);
+    place(bowl, x, benchY, BENCH.z, turnOf(bowl.seed), true);
   });
+  if (st.leaving) {
+    const target = full ? 2 : st.retired.length;
+    const u = ease(clamp(ru / 0.62, 0, 1));
+    place(st.leaving, lerp(0, SHELF_X[target], u), lerp(cycle.LIFT, benchY, u) + Math.sin(Math.PI * u) * 0.045, lerp(0, BENCH.z, u), turnOf(st.leaving.seed) * u, u > 0.6);
+  }
   if (cache.whole) {
-    objects.push({ mesh: cache.whole.mesh, model: translate([cache.whole.centre[0], cache.whole.centre[1] + cycle.LIFT, cache.whole.centre[2]]), centre: cache.whole.centre, mat: 0, seed: st.bowl.seed, flow: 2 });
+    // a new bowl is set down on the board from a little above
+    const drop = ru < 0 ? 0 : 0.028 * Math.pow(1 - clamp((ru - 0.6) / 0.4, 0, 1), 2.2);
+    const hiddenNew = ru >= 0 && ru < 0.6;
+    if (!hiddenNew) objects.push({ mesh: cache.whole.mesh, model: translate([cache.whole.centre[0], cache.whole.centre[1] + cycle.LIFT + drop, cache.whole.centre[2]]), centre: cache.whole.centre, mat: 0, seed: st.bowl.seed, glaze: glazeOf(st.bowl.seed), flow: 2 });
   } else {
     for (const p of cycle.pieces()) {
       const e = cache.shards[p.i];
       if (!e) continue;
-      objects.push({ mesh: e.mesh, model: p.model, centre: e.centre, mat: 0, seed: st.bowl.seed, hidden: p.hidden, forceGold: p.gold ? 1 : 0, fillShow: st.fillShow, flow: st.flow, crack: st.crack });
+      objects.push({ mesh: e.mesh, model: p.model, centre: e.centre, mat: 0, seed: st.bowl.seed, glaze: glazeOf(st.bowl.seed), hidden: p.hidden, forceGold: p.gold ? 1 : 0, fillShow: st.fillShow, flow: st.flow, crack: st.crack });
     }
   }
   const sv = st.version * 1000 + st.retired.length;
   const dirty = st.moving || shadowVersion !== sv || st.phase === 'mend';
   shadowVersion = sv;
   hud.step.textContent = STEP_LABEL[st.phase] || 'Break';
-  return { w, h, cam: { view, proj, eye: c.eye, near: 0.02, far: 4.0, focus: c.focus, aperture: c.aperture }, objects, shadowsDirty: dirty, time: clock, debug: DEBUG, foot: cache.whole ? [0, 0, FOOT_R, 1] : [0, 0, 0, 0] };
+  return { w, h, cam: { view, proj, eye: c.eye, near: 0.02, far: 4.0, focus: c.focus, aperture: c.aperture }, objects, shadowsDirty: dirty, time: clock, debug: DEBUG, foot: cache.whole && ru < 0 ? [0, 0, FOOT_R, 1] : [0, 0, 0, 0] };
 }
 function signature() {
   const r = (a) => a.map((x) => x.toFixed(5)).join(',');
   const live = ['crack', 'fall', 'gather', 'mend'].includes(st.phase) || st.pending;
   return [r(lastCam.eye), r(lastCam.tgt), lastCam.fov.toFixed(5), lastCam.focus.toFixed(4), lastCam.aperture.toFixed(2), st.version, st.phase, live ? clock : 0, st.retired.length, cache.shelf.size, canvas.width, canvas.height, macro > 0.001 && macro < 0.999 ? clock : 0].join('|');
 }
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = (t) => t * t * (3 - 2 * t);
+const turnOf = (seed) => 0.7 + seed * 2.1;
+// each bowl has its own glaze, chosen by its seed: thin and thick colours
+const GLAZES = [
+  [[0.53, 0.62, 0.52], [0.17, 0.36, 0.29]],     // celadon
+  [[0.55, 0.63, 0.64], [0.19, 0.35, 0.40]],     // blue celadon
+  [[0.58, 0.58, 0.47], [0.30, 0.33, 0.20]],     // wood-ash, olive where it pools
+  [[0.70, 0.67, 0.58], [0.47, 0.45, 0.36]],     // ivory
+];
+function glazeOf(seed) { const g = GLAZES[((seed * 2654435761) >>> 0) % 4]; return g; }
 function translate(p) { const m = M.identity(); m[12] = p[0]; m[13] = p[1]; m[14] = p[2]; return m; }
 
 const STEP = 1 / 60;

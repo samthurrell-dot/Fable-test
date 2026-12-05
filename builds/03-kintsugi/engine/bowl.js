@@ -177,6 +177,9 @@ export const FRACTURE = {
   wander: 0.0045,      // how far a crack wanders from straight (m)
   minCells: 14,        // smaller pieces are merged into a neighbour (except chips kept as lost)
   oldBreak: 0.5,       // share of old seam length that breaks again
+  chips: 4,            // extra small pieces crowded round the hit
+  chipReach: 0.008,    // ...within this distance of it (m)
+  chipGap: 0.0035,     // ...at least this far apart (m)
 };
 export function fracture(bowl, hitNode, seed, opts = {}) {
   const F = { ...FRACTURE, ...opts };
@@ -197,7 +200,15 @@ export function fracture(bowl, hitNode, seed, opts = {}) {
   let tries = 0;
   const hitCell = Math.min(hitNode, nCell - 1);
   seeds.push(C(hitCell));
-  while (seeds.length < want && tries++ < 20000) {
+  // a few small chips right round the point of impact (the hammer crushes a little ring)
+  const ring = [];
+  for (let c = 0; c < nCell; c++) { const d = len(sub(C(c), hit)); if (d > 0.002 && d < F.chipReach) ring.push(c); }
+  for (let k = 0; k < 400 && seeds.length < 1 + F.chips && ring.length; k++) {
+    const p = C(ring[Math.floor(R() * ring.length)]);
+    if (seeds.some((s) => len(sub(s, p)) < F.chipGap)) continue;
+    seeds.push(p);
+  }
+  while (seeds.length < want + F.chips && tries++ < 20000) {
     const c = Math.floor(R() * nCell), p = C(c), d = len(sub(p, hit));
     // keep with a chance that falls with distance (so seeds crowd near the hit)
     if (R() > Math.pow(F.near / (d + F.near), 0.9) * 2.2) continue;

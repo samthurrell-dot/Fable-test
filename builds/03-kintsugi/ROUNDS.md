@@ -58,3 +58,18 @@ Also: deeper celadon where the glaze is thick and toward the outline (the eye lo
 at a slant), stronger throwing rings with the glaze thinner on the ridges, a warmer toasted foot ring,
 a contact shadow ring on the board under the foot, and a walnut grain whose spacing wanders and swings
 in long arches instead of even stripes.
+
+## Round 3: lost chips, the bench, glazes
+Weakest three (from stills through a whole cycle, and three cycles on to the bench):
+1. **No chip was ever lost**, so there were never gold fills: the smallest pieces were 60 to 100 cells
+   because seeds did not really crowd at the hit. Four extra seeds now go within 8 mm of the impact
+   (3.5 mm apart): a crushed ring of small chips, one or two of which fly off the board and are filled
+   with gold in the mend. The fill now spreads as blobs and is brighter than before (flat gold catches
+   less of the studio, so it gets more of the powder's glow).
+2. **Retiring a bowl was a cut**: the bowl swapped in one frame. Now the mended bowl glides over to the
+   bench in a low arc, the bench bowls slide along one place (the oldest goes off the end), and the new
+   bowl is set down on the board from a few centimetres up.
+3. **Every bowl was the same celadon**: each bowl now has its own glaze from its seed (celadon, blue
+   celadon, wood-ash olive, ivory), so the bench reads as a collection.
+Checked: sound on through a full break, gather and mend with no errors; Space steps every stage; a
+second break re-opens some old seams and keeps others.

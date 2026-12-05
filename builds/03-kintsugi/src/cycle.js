@@ -18,6 +18,7 @@ export const TIMING = {
   hold: 0.5,           // the pieces sit home, still bare, before the gold
   mend: 4.6,           // the gold flows along the seams
   retireAfter: 3,      // mends before the bowl goes to the bench
+  retire: 3.2,         // the old bowl is carried to the bench and a new one set down
 };
 export const STRIKE = {
   burst: 0.5,          // outward speed of pieces at the hit (m/s)
@@ -40,7 +41,7 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
     phase: 'rest', t: 0, seed, bowlSeed: seed, bowl: B.createBowl({ seed }), strikes: 0,
     fr: null, gold: null, meshes: null, sim: null, homes: null, lost: new Set(),
     poses: null, flow: -0.5, crack: -1, fillShow: 0, version: 1, moving: false,
-    pending: null, retired: [], firstRest: true, restT: TIMING.restFirst, hitDir: [0, 0, -1],
+    pending: null, retired: [], leaving: null, firstRest: true, restT: TIMING.restFirst, hitDir: [0, 0, -1],
   };
 
   // the work of a break, in pieces so the page never stalls long (a generator: one step a frame)
@@ -112,13 +113,23 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
     onEvent({ type: 'mended', gen: st.bowl.gen });
   }
 
+  // the bowl has been mended enough: it goes to the bench (drawn moving by the page) and a new
+  // bowl is made; the bench takes it when the move is over
   function retire() {
-    st.retired.push(st.bowl);
-    if (st.retired.length > 3) st.retired.shift();
+    st.leaving = st.bowl;
     st.bowlSeed += 1;
     st.bowl = B.createBowl({ seed: st.bowlSeed });
+    st.phase = 'retire'; st.t = 0;
     st.version++;
     onEvent({ type: 'retire' });
+  }
+  function shelve() {
+    st.retired.push(st.leaving);
+    if (st.retired.length > 3) st.retired.shift();
+    st.leaving = null;
+    st.phase = 'rest'; st.t = 0; st.restT = TIMING.restFirst + 1.5;
+    st.version++;
+    onEvent({ type: 'set' });
   }
 
   // step the life forward by dt seconds (fixed steps of 1/60 from the caller)
@@ -133,9 +144,13 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
     switch (st.phase) {
       case 'rest':
         if (idle && st.t > st.restT) {
-          if (st.bowl.gen >= TIMING.retireAfter) { retire(); st.t = 0; st.restT = TIMING.restFirst + 1; }
+          if (st.bowl.gen >= TIMING.retireAfter) retire();
           else autoStrike(viewAz);
         }
+        break;
+      case 'retire':
+        st.moving = true;
+        if (st.t >= TIMING.retire) shelve();
         break;
       case 'crack':
         st.crack = Math.min(1, st.t / TIMING.crack);
@@ -177,7 +192,8 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
   // move on to the next stage now (the step key and button)
   function step(viewAz) {
     if (st.pending) return;
-    if (st.phase === 'rest') { if (st.bowl.gen >= TIMING.retireAfter) { retire(); st.t = 0; } else autoStrike(viewAz); }
+    if (st.phase === 'retire') shelve();
+    else if (st.phase === 'rest') { if (st.bowl.gen >= TIMING.retireAfter) retire(); else autoStrike(viewAz); }
     else if (st.phase === 'crack' || st.phase === 'fall' || st.phase === 'broken') {
       if (st.phase === 'crack') { st.phase = 'fall'; st.crack = -1; }
       // let the pieces finish falling at once, then time runs back
