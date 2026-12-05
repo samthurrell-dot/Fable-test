@@ -42,3 +42,19 @@ Weakest three:
 3. **Near pieces blurred while the pieces lay about**: the camera now stops down while there are pieces,
    focusing between the nearest and farthest (blur at either end about 2.5 px), but never so far that the
    bench at the back turns sharp. Bright gold specks no longer bloom into blocks in the blur.
+
+## Round 2: the macro picture, gold and glaze close up
+Weakest three (from full-size stills of the mended bowl, front and macro):
+1. **The macro view was out of focus**: once a picture stops changing the page stops drawing, and the
+   lens focus (which eases toward the target) froze half-way. Focus and aperture are now part of the
+   "has anything changed" test, so drawing carries on until the lens has settled.
+2. **Gold seams broke into segments**: each segment of bead had its own ends, so close up there were
+   ticks and gaps at every grid step. Each seam node now has one direction along the seam and one
+   width, shared by the segments meeting there: one unbroken ribbon. The width wanders along the seam
+   (0.8 to 2.3 mm), the hammering is finer and gentler, and the gold is less mustard yellow.
+3. **The crackle was a regular net of straight polygons** everywhere: the cells are now warped so lines
+   wander, and the crazing is patchy (strong in places, almost absent in others).
+Also: deeper celadon where the glaze is thick and toward the outline (the eye looks through more glaze
+at a slant), stronger throwing rings with the glaze thinner on the ridges, a warmer toasted foot ring,
+a contact shadow ring on the board under the foot, and a walnut grain whose spacing wanders and swings
+in long arches instead of even stripes.

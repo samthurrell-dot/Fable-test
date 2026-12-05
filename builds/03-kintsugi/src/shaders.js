@@ -132,6 +132,7 @@ uniform float uCrack;             // crack lines shown up to this time (-1: none
 uniform sampler2D uWood;          // baked walnut: albedo, pores
 const vec2 WOOD_MIN = vec2(-0.44, -0.68), WOOD_SIZE = vec2(0.88, 0.92);
 uniform int uDebug;               // 0 normal; 1 normal; 2 albedo-ish; 3 shadows
+uniform vec4 uFoot;               // the whole bowl's foot on the board: centre x, z, radius, strength (0: none)
 uniform float uSeed;              // the bowl's own seed: specks and crackle differ per bowl
 uniform sampler2DShadow uKeyShadow, uTopShadow;
 uniform sampler2D uKeyDepth, uTopDepth;       // the same maps read as plain depth, for the blocker search
@@ -173,10 +174,10 @@ float shadowSoft(sampler2DShadow s, sampler2D raw, vec4 lp, float texelM, float 
 }
 
 // ---- the glaze: celadon over a grey stoneware body
-const vec3 CELADON_THIN = vec3(0.50, 0.60, 0.50);
-const vec3 CELADON_THICK = vec3(0.22, 0.41, 0.35);
-const vec3 BODY = vec3(0.63, 0.50, 0.38);          // fired body where bare (foot, broken faces)
-const vec3 BODY_FLASH = vec3(0.56, 0.34, 0.22);    // toasted where the kiln flame touched it
+const vec3 CELADON_THIN = vec3(0.53, 0.62, 0.52);
+const vec3 CELADON_THICK = vec3(0.17, 0.36, 0.29);
+const vec3 BODY = vec3(0.50, 0.40, 0.31);          // fired body where bare (foot, broken faces)
+const vec3 BODY_FLASH = vec3(0.52, 0.28, 0.15);    // toasted where the kiln flame touched it
 const vec3 GOLD = vec3(1.0, 0.77, 0.36);
 
 // v of the bottom edge of the outside glaze, with runs and drips
@@ -196,7 +197,9 @@ void main() {
   vec3 col;
 #if MAT == 0
   // derivatives first, outside any branch (needed for the crackle's line width)
-  vec3 crackP = vB * 190.0 + uSeed;
+  // the crackle's cells are warped so the lines wander, not straight polygon edges
+  vec3 crackP = vB * 170.0 + uSeed;
+  crackP += (vec3(vnoise(vB * 260.0), vnoise(vB * 260.0 + 4.0), vnoise(vB * 260.0 + 8.0)) - 0.5) * 0.7;
   float crackW = length(fwidth(crackP)) * 0.6;
 #endif
 
@@ -211,6 +214,9 @@ void main() {
     if (uMat == 3) alb *= 1.25;
     alb *= 1.0 - 0.25 * pores;
     float ao = mix(0.55, 1.0, shTop);
+    // contact: the board darkens in a thin ring where the foot sits on it, and a little inside
+    float rf = length(vW.xz - uFoot.xy);
+    ao *= 1.0 - uFoot.w * (0.55 * exp(-abs(rf - uFoot.z) / 0.0025) + 0.3 * step(rf, uFoot.z)) * smoothstep(0.004, 0.0, vW.y + 0.0001 - 0.0);
     vec3 diff = alb * studioDiffuse(n, shKey, shTop) * ao;
     vec3 r = reflect(-v, n);
     float nv = max(dot(n, v), 0.0);
@@ -248,14 +254,14 @@ void main() {
     {
       // gold lacquer: soft hammered surface, warm metal; still wet just behind the flowing edge
       float wet = kind > 3.5 ? smoothstep(0.08, 0.0, uFlow - vGold.x) * step(vGold.x, 1.5) * step(0.0, vGold.x) : 0.0;
-      vec3 hp = bp * 2600.0 + uSeed;
+      vec3 hp = bp * 1300.0 + uSeed;
       vec3 g = vec3(vnoise(hp), vnoise(hp + 5.1), vnoise(hp + 9.7)) - 0.5;
 #if FAR
       // far away and out of focus: no hammering, a softer sheen (bright specks would bloom into blocks)
       vec3 nb = n;
       float rough = 0.6;
 #else
-      vec3 nb = normalize(n + mat3(uModel) * g * (0.22 - 0.16 * wet));
+      vec3 nb = normalize(n + mat3(uModel) * g * (0.12 - 0.08 * wet));
       float rough = mix(0.36, 0.12, wet);
 #endif
       vec3 r = reflect(-v, nb);
@@ -267,7 +273,7 @@ void main() {
       float spec = D_GGX(max(dot(nb, h), 0.0), rough * rough + 0.02) * max(dot(nb, lk), 0.0) * 0.25;
       col = F * (env * mix(0.35, 1.0, shTop) + KEY_C * spec * shKey * 0.05);
       // gold powder on lacquer is not a mirror: the grains scatter warm light as well
-      col += GOLD * GOLD * studioDiffuse(nb, shKey, shTop) * (0.42 - 0.3 * wet);
+      col += GOLD * mix(GOLD, vec3(1.0), 0.35) * studioDiffuse(nb, shKey, shTop) * (0.3 - 0.2 * wet);
       // the lacquer under the gold shows dark at the very edge of a bead
       if (kind > 3.5) col *= mix(0.55, 1.0, smoothstep(1.0, 0.55, abs(vGold.z)));
       col += GOLD * 0.03 * wet;
@@ -295,7 +301,7 @@ void main() {
       if (!glazed) {
         // the foot and below the glaze: bare clay, toasted orange where the flame licked it
         float flash = smoothstep(0.35, 0.75, fbm(bp * 60.0 + uSeed));
-        vec3 alb = mix(BODY, BODY_FLASH, flash * 0.8);
+        vec3 alb = mix(BODY, BODY_FLASH, flash * 0.9);
         alb *= 0.85 + 0.25 * vnoise(bp * 1500.0);
         float sp = step(0.94, hash13(floor(bp * 3800.0)));
         alb = mix(alb, vec3(0.25, 0.18, 0.14), sp * 0.5);
@@ -314,12 +320,13 @@ void main() {
         if (!inner && !rim) thick += 1.2 * smoothstep(0.03, 0.0, vv - glazeLine(th));     // the bead at the glaze's lower edge
         if (rim) thick = 0.35;
         thick *= 0.9 + 0.2 * fbm(bp * 80.0 + uSeed);
-        vec3 alb = mix(CELADON_THIN, CELADON_THICK, smoothstep(1.0, 2.6, thick));
+        vec3 alb = mix(CELADON_THIN, CELADON_THICK, smoothstep(0.9, 2.4, thick));
         // where the glaze is thin the iron in the body shows through: brown at the rim's edge
         alb = mix(alb, vec3(0.45, 0.33, 0.24), smoothstep(0.8, 0.3, thick) * 0.65);
         // throwing rings: the potter's fingers left soft ridges up the wall
         float ring = sin(vv * 6.2832 * (inner ? 15.0 : 13.0) + 2.0 * vnoise(vec3(th * 3.0, vv * 6.0, uSeed)));
-        float ringAmp = (inner ? 0.035 : 0.05) * smoothstep(0.25, 0.5, vv);
+        float ringAmp = (inner ? 0.04 : 0.07) * smoothstep(0.25, 0.5, vv);
+        thick *= 1.0 - 0.12 * ring * smoothstep(0.25, 0.5, vv);       // the glaze thins on the ridges
         vec3 bumpB = tV * ring * ringAmp;
         // a slow ripple of the glaze surface itself
         bumpB += (vec3(vnoise(bp * 300.0), vnoise(bp * 300.0 + 3.0), vnoise(bp * 300.0 + 6.0)) - 0.5) * 0.04;
@@ -332,7 +339,9 @@ void main() {
         float ce = 1.0;
 #endif
         float fw = crackW;
-        float crack = smoothstep(0.03 + fw, 0.0, ce) * 0.6 * smoothstep(0.35, 0.08, fw);
+        // crazing is patchy: strong in some places, faint or missing in others
+        float crazeAmt = smoothstep(0.3, 0.7, vnoise(bp * 45.0 + uSeed * 3.0));
+        float crack = smoothstep(0.022 + fw, 0.0, ce) * (0.2 + 0.55 * crazeAmt) * smoothstep(0.35, 0.08, fw);
         alb *= 1.0 - crack * 0.22;
         alb = mix(alb, vec3(0.42, 0.38, 0.3), crack * 0.12);
 #if !FAR
@@ -357,7 +366,8 @@ void main() {
         vec3 base = alb * (diffK + amb * ao);
         // light passing through the thin glaze at a low angle tints the colour deeper
         float nv = max(dot(nb, v), 1e-3);
-        base *= mix(vec3(1.0), vec3(0.82, 0.92, 0.9), (1.0 - nv) * 0.5);
+        // a thick glaze looks deeper where you look through it at a slant: greener toward the outline
+        base *= mix(vec3(1.0), vec3(0.6, 0.8, 0.72), pow(1.0 - nv, 2.0) * 0.75);
         vec3 r = reflect(-v, nb);
         float coatF = fresnel(vec3(0.045), nv).x;
         float rough = 0.035 + 0.04 * crack;
@@ -387,13 +397,18 @@ void main() {
   vec3 w = vec3(xz.x, 0.0, xz.y);
   float warp = fbm(w * vec3(4.0, 30.0, 30.0));
   // growth rings, wandering slowly, cut lengthways so they run along the board as stripes
-  float rings = sin(w.z * 260.0 + warp * 9.0 + fbm(w * vec3(2.0, 3.0, 12.0)) * 6.0) * 0.5 + 0.5;
-  rings = pow(rings, 1.6);
+  // the spacing of the rings wanders (fast and slow years) and the bands swing across the board
+  // in long arches (flat-sawn walnut), so the grain never reads as even stripes
+  float phase = w.z * 150.0 + fbm(vec3(w.z * 6.0, 1.0, 0.0)) * 14.0 + sin(w.x * 7.0 + fbm(vec3(w.x * 2.0, 0.0, w.z * 3.0)) * 4.0) * 3.5 + warp * 6.0;
+  float rings = smoothstep(0.0, 1.0, fract(phase));
+  rings = rings * (1.0 - smoothstep(0.85, 1.0, fract(phase)));
+  float fine = sin(w.z * 1400.0 + warp * 40.0) * 0.5 + 0.5;
   // pores: short dark dashes along the grain
   float pores = smoothstep(0.7, 0.95, vnoise(vec3(w.x * 300.0, 0.0, w.z * 2400.0)));
   // medullary flecks and a slow colour drift along the length of the board
   float drift = fbm(vec3(w.x * 3.0, 0.0, w.z * 8.0));
-  vec3 alb = mix(vec3(0.03, 0.018, 0.012), vec3(0.078, 0.047, 0.028), rings * 0.55 + warp * 0.3 + drift * 0.25);
+  vec3 alb = mix(vec3(0.028, 0.017, 0.011), vec3(0.085, 0.05, 0.03), rings * 0.45 + warp * 0.25 + drift * 0.3);
+  alb *= 0.9 + 0.1 * fine;
   o = vec4(alb, pores);
 }`;
 

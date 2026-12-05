@@ -471,13 +471,36 @@ export function shardMeshes(bowl, fr, { goldT = null, onlyShards = null } = {}) 
     }
   }
   // gold beads along seams: old seams (always shown) and this break's cracks (shown as the gold flows)
-  const bead = (m, na, nb, gt, gen, w, surf) => {
+  // Each node on a seam gets one direction along the seam and one width, shared by the two
+  // segments that meet there, so the bead is one unbroken ribbon (no gaps or ticks at the joins).
+  const seamEdges = [];
+  for (let j = 0; j < NV; j++) for (let i = 0; i < NT; i++) {
+    const c = cellIndex(i, j);
+    for (const k of [0, 1]) {
+      const e = c * 2 + k;
+      if (k === 1 && j === NV - 1) continue;
+      const old = !Number.isNaN(bowl.seamT[e]), now = goldT && !Number.isNaN(goldT[e]) && walls[e];
+      if (old || now) seamEdges.push([k === 0 ? nodeIndex(i + 1, j) : nodeIndex(i, j + 1), nodeIndex(i + 1, j + 1)]);
+    }
+  }
+  const tanAt = new Map();
+  for (const [na, nb] of seamEdges) {
+    const d = norm(sub(midPoint(bowl, nb), midPoint(bowl, na)));
+    for (const n of [na, nb]) {
+      const t = tanAt.get(n);
+      if (!t) tanAt.set(n, d.slice());
+      else { const sgn = dot(t, d) < 0 ? -1 : 1; t[0] += d[0] * sgn; t[1] += d[1] * sgn; t[2] += d[2] * sgn; }
+    }
+  }
+  const bead = (m, na, nb, gt, gen, wa, wb, surf) => {
     const arr = surf === 0 ? bowl.nodesO : bowl.nodesI, nrmA = surf === 0 ? bowl.nrmO : bowl.nrmI;
     const a = P(arr, na), b = P(arr, nb), an = P(nrmA, na), bn = P(nrmA, nb);
     const dir = norm(sub(b, a));
     const ids = [];
-    for (const [p, nn, th, v] of [[a, an, bowl.theta[na], bowl.v[na]], [b, bn, bowl.theta[nb], bowl.v[nb]]]) {
-      const sd = norm(cross(nn, dir));
+    for (const [p, nn, th, v, node, w] of [[a, an, bowl.theta[na], bowl.v[na], na, wa], [b, bn, bowl.theta[nb], bowl.v[nb], nb, wb]]) {
+      let tg = norm(tanAt.get(node) || dir);
+      if (dot(tg, dir) < 0) tg = mul(tg, -1);
+      const sd = norm(cross(nn, tg));
       const h = w * 0.22;
       // a low rounded bead: five points across, the middle standing proud
       for (let k = -2; k <= 2; k++) {
@@ -490,7 +513,8 @@ export function shardMeshes(bowl, fr, { goldT = null, onlyShards = null } = {}) 
     }
     for (let k = 0; k < 4; k++) quad(m, ids[k], ids[k + 1], ids[5 + k + 1], ids[5 + k]);
   };
-  const width = (p, gen) => 0.0011 + 0.0006 * noise3(p[0] * 300 + gen * 7, p[1] * 300, p[2] * 300);
+  // seam width wanders along the seam: thin where the pieces met tight, wide where a crumb was lost
+  const width = (p) => 0.0008 + 0.0011 * Math.pow(noise3(p[0] * 220, p[1] * 220, p[2] * 220), 1.5) + 0.0004 * noise3(p[0] * 900, p[1] * 900, p[2] * 900);
   for (let j = 0; j < NV; j++) for (let i = 0; i < NT; i++) {
     const c = cellIndex(i, j);
     for (const k of [0, 1]) {
@@ -508,9 +532,9 @@ export function shardMeshes(bowl, fr, { goldT = null, onlyShards = null } = {}) 
       // an old seam that broke again is re-gilded with the new flow; one that held keeps its gold
       const gt = !Number.isNaN(nowT) ? nowT : -1;
       const gen = !Number.isNaN(nowT) ? bowl.gen + 1 : bowl.seamGen[e];
-      const w = width(midPoint(bowl, na), gen);
-      bead(m, na, nb, gt, gen, w, 0);
-      bead(m, na, nb, gt, gen, w * 0.9, 1);
+      const w = width(midPoint(bowl, na)), wb = width(midPoint(bowl, nb));
+      bead(m, na, nb, gt, gen, w, wb, 0);
+      bead(m, na, nb, gt, gen, w * 0.9, wb * 0.9, 1);
       // over the rim, a short bead across the lip
       if (k === 0 && j === NV - 1) {
         const o = O(nb), ii = I(nb), mdl = mul(add(o, ii), 0.5), up = [0, 1, 0];

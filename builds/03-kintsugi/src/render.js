@@ -149,7 +149,7 @@ export async function createRenderer(canvas, { phone = false } = {}) {
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, woodTex);
     const U = {
       uVP: M.multiply(cam.proj, cam.view), uEye: cam.eye, uKeyVP: keyVP, uTopVP: topVP,
-      uKeyShadow: 0, uTopShadow: 1, uKeyDepth: 2, uTopDepth: 3, uWood: 4, uDebug: frame.debug || 0, uKeyTexel: [2 * SHADOW_HALF / keySh.size, 0], uTopTexel: [2 * SHADOW_HALF / topSh.size, 0],
+      uKeyShadow: 0, uTopShadow: 1, uKeyDepth: 2, uTopDepth: 3, uWood: 4, uFoot: frame.foot || [0, 0, 0, 0], uDebug: frame.debug || 0, uKeyTexel: [2 * SHADOW_HALF / keySh.size, 0], uTopTexel: [2 * SHADOW_HALF / topSh.size, 0],
     };
     // one program per material and part, nearest things first so hidden pixels are skipped
     const bowls = frame.objects.filter((ob) => !ob.mat && !ob.far && !ob.forceGold);

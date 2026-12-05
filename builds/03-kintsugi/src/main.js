@@ -19,6 +19,7 @@ const DPR = Math.min(2, window.devicePixelRatio || 1);
 const SCALE = { start: PHONE ? 0.6 : 0.8, min: 0.4, max: 1 };   // internal resolution, share of the screen's
 const STILL_SCALE = PHONE ? 0.8 : 1;   // when nothing moves, one picture at this scale, then no more drawing
 const IDLE_MACRO = 1.8;
+const FOOT_R = 0.0238;        // middle of the foot ring where it meets the board (m)
 const FIT_WIDTH = 0.25;       // metres across that must be in view at the bowl (portrait screens step back)      // seconds of rest after a mend before the macro move starts
 
 // camera views: azimuth (0 = from the front), elevation, distance, target height, field of view
@@ -270,12 +271,12 @@ function buildFrame(dt) {
   const dirty = st.moving || shadowVersion !== sv || st.phase === 'mend';
   shadowVersion = sv;
   hud.step.textContent = STEP_LABEL[st.phase] || 'Break';
-  return { w, h, cam: { view, proj, eye: c.eye, near: 0.02, far: 4.0, focus: c.focus, aperture: c.aperture }, objects, shadowsDirty: dirty, time: clock, debug: DEBUG };
+  return { w, h, cam: { view, proj, eye: c.eye, near: 0.02, far: 4.0, focus: c.focus, aperture: c.aperture }, objects, shadowsDirty: dirty, time: clock, debug: DEBUG, foot: cache.whole ? [0, 0, FOOT_R, 1] : [0, 0, 0, 0] };
 }
 function signature() {
   const r = (a) => a.map((x) => x.toFixed(5)).join(',');
   const live = ['crack', 'fall', 'gather', 'mend'].includes(st.phase) || st.pending;
-  return [r(lastCam.eye), r(lastCam.tgt), lastCam.fov.toFixed(5), st.version, st.phase, live ? clock : 0, st.retired.length, cache.shelf.size, canvas.width, canvas.height, macro > 0.001 && macro < 0.999 ? clock : 0].join('|');
+  return [r(lastCam.eye), r(lastCam.tgt), lastCam.fov.toFixed(5), lastCam.focus.toFixed(4), lastCam.aperture.toFixed(2), st.version, st.phase, live ? clock : 0, st.retired.length, cache.shelf.size, canvas.width, canvas.height, macro > 0.001 && macro < 0.999 ? clock : 0].join('|');
 }
 function translate(p) { const m = M.identity(); m[12] = p[0]; m[13] = p[1]; m[14] = p[2]; return m; }
 
