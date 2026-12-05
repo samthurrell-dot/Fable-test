@@ -45,3 +45,14 @@ checked dragging round the ring to 0, the wheel up to 4, both secrets found and 
 3. **On a phone the device floated small in a tall wall**: it now fills the width (97 %).
 Also: the glass shows a faint soft box sheen; fewer dust specks; the auto-scaler ignores one-off
 stalls (it had dropped to half scale on this PC; it now holds full scale at about 57 fps).
+
+## Round 2: phone size, viewing angle, the ground line
+Stills at 0, 2, 14 (close view), 21 and 24 degrees, the angled view, 390 px portrait at 24 and 36.
+1. **On a phone the scene was still too small to read** (the figures were 3-4 mm tall). The ring
+   now fills the width and the wall plate runs off the edges, so the LCD is about 30 % bigger.
+2. **Turning the camera barely changed the LCD**, which is the tell of a real twisted-nematic
+   panel. The panel now has a best viewing side: looked at from above or across, the backplane
+   goes browner and yellower and the black segments wash out toward blue, as on old clocks.
+3. **The ground line was broken by a 34-pixel gap** where the snowman's hat had to cross it. The
+   snowman now stands lower, the hat clears the ground and the gap is closed; the snowman's
+   sunglasses (the snap secret) now sit inside his head instead of touching its edge.

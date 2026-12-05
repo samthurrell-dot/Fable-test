@@ -247,12 +247,17 @@ vec3 shadeFace(vec3 p, vec3 V) {
     float rr = r / LCD_R;
     // the backplane: grey green, a touch more yellow toward the edge (the polariser), faint mottle
     vec3 back = vec3(0.178, 0.205, 0.158);
-    back *= mix(vec3(1.0), vec3(1.05, 1.0, 0.84), smoothstep(0.45, 1.0, rr) * 0.8 + off * 0.6);
+    // a twisted-nematic cell has a best viewing side (below, the 6 o'clock side): looked at from
+    // above or across, the backplane turns browner and the black segments wash out toward blue
+    float up = clamp(V.y / max(length(V.xy), 1e-3), -1.0, 1.0) * clamp(off * 4.0, 0.0, 1.0);
+    float slant = clamp(off * 3.2 + max(up, 0.0) * 0.35, 0.0, 1.0);
+    back *= mix(vec3(1.0), vec3(1.05, 1.0, 0.84), smoothstep(0.45, 1.0, rr) * 0.8);
+    back *= mix(vec3(1.0), vec3(1.07, 0.97, 0.74), slant * 0.75);
     back *= 0.96 + 0.06 * fbm(uv * 14.0);
     back *= 1.0 - 0.42 * segShadow;                           // shadows of the dark segments
     back *= 1.0 - (0.05 + 0.18 * off) * ghost * (1.0 - seg);  // the ghosts of segments that are off
-    vec3 segCol = mix(vec3(0.018, 0.021, 0.022), vec3(0.045, 0.04, 0.07), off * 1.6);
-    float contrast = mix(0.97, 0.78, clamp(off * 2.5, 0.0, 1.0));
+    vec3 segCol = mix(vec3(0.018, 0.021, 0.022), vec3(0.05, 0.045, 0.085), slant);
+    float contrast = mix(0.97, 0.7, slant);
     vec3 c = mix(back, segCol, seg * contrast) * E;
     // the seal round the panel's edge
     c *= mix(1.0, 0.35, smoothstep(LCD_R - 0.012, LCD_R - 0.004, r));

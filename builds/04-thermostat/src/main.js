@@ -71,7 +71,7 @@ const cam = { yaw: VIEWS[VIEW]?.yaw ?? -9, pitch: VIEWS[VIEW]?.pitch ?? 6, px: 0
 function camera(aspect) {
   const v = VIEWS[VIEW] || VIEWS.front;
   const fov = (v.fov * Math.PI) / 180, tanHalf = Math.tan(fov / 2);
-  const fit = aspect < 1 ? 0.97 * aspect : 0.84;      // share of the short side the device fills
+  const fit = aspect < 1 ? 1.1 * aspect : 0.84;      // share of the short side the device fills
   const D = v.radius / (tanHalf * fit);
   const yaw = ((v.yaw + cam.ppx * 2.4) * Math.PI) / 180, pitch = ((v.pitch - cam.ppy * 1.8) * Math.PI) / 180;
   const t = v.target;

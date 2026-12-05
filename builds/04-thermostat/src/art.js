@@ -112,7 +112,7 @@ const GY = 604;
 S('ground-1', (d) => d.line([96, GY, 184, GY], 6));
 S('ground-1b', (d) => d.line([272, GY, 274, GY], 6));
 S('ground-2', (d) => d.line([284, GY, 713, GY], 6));
-S('ground-3', (d) => d.line([757, GY, 778, GY], 6));
+S('ground-3', (d) => d.line([757, GY, 806, GY], 6));
 S('ground-4', (d) => d.line([812, GY, 904, GY], 6));
 
 // ---- the hill at the back
@@ -372,15 +372,15 @@ TUFT.forEach(([x, y], i) => S('tuft-' + (i + 1), (d) => { d.line([x - 8, y, x - 
 
 // ---- the right front: snowman (cold), parasol and deckchair (hot), cactus (hottest)
 const SX = 795;
-S('snow-base', (d) => d.ring(SX, 735, 28, 7));
-S('snow-middle', (d) => d.ring(SX, 677, 19, 7));
-S('snow-head', (d) => d.ring(SX, 635, 13, 7));
-S('snow-eyes', (d) => { d.circle(SX - 4.5, 632, 2.4); d.circle(SX + 4.5, 632, 2.4); });
-S('snow-shades', (d) => { d.poly([SX - 8.5, 628, SX - 1.2, 628, SX - 2, 635, SX - 7.5, 635]); d.poly([SX + 1.2, 628, SX + 8.5, 628, SX + 7.5, 635, SX + 2, 635]); });
-S('snow-hat', (d) => { d.rect(SX - 16, 612, 32, 5); d.rect(SX - 10, 594, 20, 15); });
-S('snow-nose', (d) => d.poly([SX + 20, 634, SX + 37, 638, SX + 20, 641]));
-S('snow-arms', (d) => { d.line([SX - 25, 677, SX - 44, 664, SX - 50, 651], 4.5); d.line([SX - 44, 664, SX - 54, 662], 3.4); d.line([SX + 25, 677, SX + 45, 662], 4.5); d.line([SX + 38, 667, SX + 44, 676], 3.4); });
-S('snow-puddle', (d) => d.ellipse(SX, 777, 33, 4.5));
+S('snow-base', (d) => d.ring(SX, 749, 28, 7));
+S('snow-middle', (d) => d.ring(SX, 691, 19, 7));
+S('snow-head', (d) => d.ring(SX, 649, 13, 7));
+S('snow-eyes', (d) => { d.circle(SX - 4.5, 646, 2.4); d.circle(SX + 4.5, 646, 2.4); });
+S('snow-shades', (d) => { d.poly([SX - 7.2, 643, SX - 1.2, 643, SX - 2, 649, SX - 6.6, 649]); d.poly([SX + 1.2, 643, SX + 7.2, 643, SX + 6.6, 649, SX + 2, 649]); });
+S('snow-hat', (d) => { d.rect(SX - 16, 626, 32, 5); d.rect(SX - 10, 612, 20, 11); });
+S('snow-nose', (d) => d.poly([SX + 20, 648, SX + 37, 652, SX + 20, 655]));
+S('snow-arms', (d) => { d.line([SX - 25, 691, SX - 44, 678, SX - 50, 665], 4.5); d.line([SX - 44, 678, SX - 54, 676], 3.4); d.line([SX + 25, 691, SX + 45, 676], 4.5); d.line([SX + 38, 681, SX + 44, 690], 3.4); });
+S('snow-puddle', (d) => d.ellipse(SX, 791, 33, 4.5));
 const PARX = 678;
 S('parasol', (d) => {
   d.path(`M${PARX - 50} 645 Q${PARX - 44} 617 ${PARX} 615 Q${PARX + 44} 617 ${PARX + 50} 645 Q${PARX + 34} 637 ${PARX + 17} 645 Q${PARX} 637 ${PARX - 17} 645 Q${PARX - 34} 637 ${PARX - 50} 645 Z`);
