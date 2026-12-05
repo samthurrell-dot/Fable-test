@@ -32,3 +32,16 @@
 - With no input the year turns (0 to 40 and back in 64 s); hands back to the year 6 s after input.
 - Render: one ray-marched pass (revolved profile) plus a finishing pass; wall paint baked once.
   About 57 fps at 1920x1080 on the Intel UHD 615 at full scale.
+
+## Round 1: leaves, light, phone
+Weakest three (from stills at 0, 4, 24, 31 and 40 degrees, the angled view, and 390 px portrait;
+checked dragging round the ring to 0, the wheel up to 4, both secrets found and listed):
+1. **The tree's clusters read as flowers**: a ring of round lumps with a hole round a dot. Each
+   cluster is now a foliage puff (a body with a scalloped edge of uneven lumps and curved cuts for
+   leaves); apples hang under four of them in late summer instead of sitting in the middle.
+2. **The light was flat**: the wall was evenly lit, which reads as a render. The window light now
+   falls off across the wall from the upper left, warm where it is strong and cooler away from it.
+   Far out to the side the wall no longer goes black (a falloff term went below zero).
+3. **On a phone the device floated small in a tall wall**: it now fills the width (97 %).
+Also: the glass shows a faint soft box sheen; fewer dust specks; the auto-scaler ignores one-off
+stalls (it had dropped to half scale on this PC; it now holds full scale at about 57 fps).

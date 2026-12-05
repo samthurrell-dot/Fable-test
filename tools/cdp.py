@@ -161,6 +161,22 @@ def main():
             elif kind == 'move':
                 x, y = map(float, arg.split(','))
                 p.call('Input.dispatchMouseEvent', type='mouseMoved', x=x, y=y)
+            elif kind in ('drag', 'tdrag'):
+                # drag:x,y;x,y;... (mouse) or tdrag:... (one finger), 16 ms between points
+                pts = [tuple(map(float, q.split(','))) for q in arg.split(';') if q]
+                for i, (x, y) in enumerate(pts):
+                    if kind == 'drag':
+                        t = 'mousePressed' if i == 0 else 'mouseMoved'
+                        p.call('Input.dispatchMouseEvent', type=t, x=x, y=y, button='left', buttons=1, clickCount=1)
+                    else:
+                        p.call('Input.dispatchTouchEvent', type='touchStart' if i == 0 else 'touchMove', touchPoints=[{'x': x, 'y': y}])
+                    time.sleep(0.016)
+                x, y = pts[-1]
+                if kind == 'drag': p.call('Input.dispatchMouseEvent', type='mouseReleased', x=x, y=y, button='left', clickCount=1)
+                else: p.call('Input.dispatchTouchEvent', type='touchEnd', touchPoints=[])
+            elif kind == 'wheel':
+                x, y, dy = map(float, arg.split(','))
+                p.call('Input.dispatchMouseEvent', type='mouseWheel', x=x, y=y, deltaX=0, deltaY=dy)
             else:
                 print('unknown step', st)
     finally:

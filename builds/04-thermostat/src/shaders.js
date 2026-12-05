@@ -159,9 +159,11 @@ vec3 shadeWall(vec3 p, vec3 V) {
   float r = length(w);
   float ao = 1.0 - 0.38 * exp(-max(r - PLATE_R, 0.0) * 22.0);
   // the window light falls off across the wall
-  float fall = clamp(1.0 - 0.10 * (w.x * 0.22 - w.y * 0.16), 0.75, 1.2) / (1.0 + 0.025 * dot(w, w));
+  // the window is up and to the left: its light falls off across the wall, warm where it is
+  // strong, cooler in the room's light further away
+  float fall = clamp(1.0 - 0.2 * (w.x * 0.55 - w.y * 0.45), 0.5, 1.35) / (1.0 + 0.03 * dot(w, w));
   vec3 col = wallPaint() * (0.97 + 0.06 * (tx.z - 0.5));
-  vec3 lit = col * irradiance(n, sh) * fall * ao;
+  vec3 lit = col * irradiance(n, sh) * fall * ao * mix(vec3(0.94, 0.97, 1.03), vec3(1.03, 1.0, 0.95), clamp(fall - 0.6, 0.0, 1.0));
   // eggshell sheen
   vec3 R = reflect(-V, n);
   lit += 0.012 * env(R) * sh;

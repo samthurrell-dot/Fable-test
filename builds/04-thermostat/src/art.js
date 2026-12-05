@@ -231,25 +231,32 @@ S('tree-branches', (d) => {
   d.line([739, 512, 772, 480, 798, 457], 8);
   d.line([735, 506, 736, 466, 735, 432], 8);
 });
-export const CLUSTERS = [[654, 426], [821, 425], [735, 393], [735, 335], [686, 365], [784, 365], [598, 418], [864, 476]];
+export const CLUSTERS = [[654, 426], [821, 425], [735, 393], [735, 335], [686, 365], [784, 365], [592, 412], [864, 476]];
 CLUSTERS.forEach(([x, y], i) => {
   S('bud-' + (i + 1), (d) => d.circle(x, y, 4.5));
   S('blossom-' + (i + 1), (d) => {
     for (let k = 0; k < 5; k++) { const a = rad(k * 72 - 90 + i * 17); d.circle(x + Math.cos(a) * 9.5, y + Math.sin(a) * 9.5, 4.2); }
   });
   S('leaves-' + (i + 1), (d) => {
-    const R = 25;
-    for (let k = 0; k < 7; k++) { const a = rad(k * 51.4 + i * 23); d.circle(x + Math.cos(a) * (R - 9), y + Math.sin(a) * (R - 9), 10.5); }
-    d.circle(x, y, 14);
+    // a puff of foliage: a body with a scalloped edge of small lumps of uneven size, and a few
+    // curved cuts for the shapes of leaves inside it
+    const r = (k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+    d.circle(x, y, 18);
+    for (let k = 0; k < 11; k++) {
+      const a = rad(k * 32.7 + i * 23), rr = 17 + r(k) * 5, br = 6.5 + r(k + 20) * 3.5;
+      d.circle(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.92, br);
+    }
     d.cut(() => {
-      // veins: the gaps that make a blob read as leaves
-      for (let k = 0; k < 7; k++) { const a = rad(k * 51.4 + i * 23 + 25.7); d.line([x + Math.cos(a) * 9, y + Math.sin(a) * 9, x + Math.cos(a) * 28, y + Math.sin(a) * 28], 2.4); }
-      d.ring(x, y, 7, 2.2, rad(i * 40), rad(i * 40 + 250));
+      for (let k = 0; k < 4; k++) {
+        const a = rad(k * 90 + i * 37 + 20), r0 = 6 + r(k + 40) * 4;
+        const x0 = x + Math.cos(a) * r0, y0 = y + Math.sin(a) * r0;
+        d.spath(`M${x0} ${y0} Q${x0 + Math.cos(a + 0.9) * 9} ${y0 + Math.sin(a + 0.9) * 9} ${x0 + Math.cos(a) * 14} ${y0 + Math.sin(a) * 14}`, 2.2);
+      }
     });
   });
 });
 // apples hang under the outer clusters in late summer
-const APPLES = [[650, 462], [828, 461], [592, 452], [870, 511]];
+const APPLES = [[650, 462], [828, 461], [586, 459], [870, 511]];
 APPLES.forEach(([x, y], i) => S('apple-' + (i + 1), (d) => { d.circle(x, y, 6.5); d.line([x, y - 7, x + 2, y - 11], 2.4); d.cut(() => d.circle(x - 2, y - 2, 1.6)); }));
 // falling leaves under the tree (autumn: turning the dial down)
 const FALL = [[668, 532], [690, 548], [662, 585], [790, 520], [818, 556], [775, 585]];
