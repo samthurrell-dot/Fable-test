@@ -7,7 +7,7 @@ export const PARTIALS = [1, 2.32, 4.25, 6.63];      // ratios of a struck stonew
 
 export function createSound() {
   let ctx = null, out = null, noiseBuf = null, on = false;
-  let lastClink = 0;
+  let lastBrush = 0, lastClink = 0;
 
   function init() {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -79,6 +79,16 @@ export function createSound() {
       f.frequency.setValueAtTime(500, t); f.frequency.exponentialRampToValueAtTime(3200, t + 3.3);
     },
     home() { ring(1180, 0.07, 0.35); },
+    // a piece lifted off the board, and set home against its neighbours with a small tick
+    lift() { noise(0.05, 0.05, 1800, 1); },
+    seat() { ring(1400 + Math.random() * 500, 0.09, 0.14, 0, [1, 2.71, 5.1]); noise(0.06, 0.015, 4200, 1.5); },
+    // the brush laying lacquer: a short soft stroke, never more than a few a second
+    brush() {
+      const now = ctx.currentTime;
+      if (now - lastBrush < 0.09) return;
+      lastBrush = now;
+      noise(0.03, 0.16, 2600, 0.9, 0, 'bandpass', 0.03);
+    },
     gold() {
       const { f, t } = noise(0.035, 4.6, 1800, 0.6, 0, 'lowpass', 1.2);
       f.frequency.setValueAtTime(1200, t); f.frequency.linearRampToValueAtTime(2400, t + 4);

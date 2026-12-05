@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kintsugi: break it, mend it with gold</title>
-<meta name="description" content="A celadon tea bowl on a walnut board. Strike it, watch it break, and watch it mended with gold.">
+<meta name="description" content="A celadon tea bowl on a walnut board. Strike it, set the pieces back, and brush the cracks with gold.">
 <meta property="og:title" content="Kintsugi: break it, mend it with gold">
 <meta property="og:description" content="A celadon tea bowl on a walnut board. Strike it, watch it break, and watch it mended with gold.">
 <meta property="og:image" content="share/og.jpg">
@@ -23,6 +23,15 @@
   button:hover { border-color: rgba(232,226,211,.6); }
   button:focus-visible { outline: 2px solid #c9a24b; outline-offset: 2px; }
   #step { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); min-width: 96px; }
+  #task { color: #d9c58f; }
+  /* the blow gathering under a press: a ring that closes in as it grows stronger */
+  #charge { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; pointer-events: none;
+    border: 1.5px solid rgba(232,226,211,.75); box-shadow: 0 0 12px rgba(0,0,0,.35); opacity: 0; transform: scale(1); }
+  #charge.on { opacity: 1; }
+  #charge.hard { border-color: rgba(233,190,110,.95); }
+  /* the brush while gilding */
+  #c.brush { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Ccircle cx='12' cy='12' r='7' fill='none' stroke='%23e3bf6c' stroke-width='1.5'/%3E%3Ccircle cx='12' cy='12' r='1.5' fill='%23e3bf6c'/%3E%3C/svg%3E") 12 12, crosshair; }
+  #c.pieces { cursor: pointer; }
   #load { position: fixed; inset: 0; display: grid; place-items: center; color: #8d877b; font-size: 15px; pointer-events: none; }
   .hint-touch { display: none; }
   @media (pointer: coarse) { .hint-mouse { display: none; } .hint-touch { display: inline; } }
@@ -36,10 +45,12 @@
 <canvas id="c"></canvas>
 <div class="title">
   <h1>Kintsugi</h1>
-  <p><span class="hint-mouse">Click the bowl to strike it. Drag to turn. Space steps through break, gather and mend.</span><span class="hint-touch">Tap the bowl to strike it. Drag to turn.</span></p>
+  <p id="hint"><span class="hint-mouse">Press on the bowl and let go to strike it: the longer you press, the harder the blow. Drag to turn.</span><span class="hint-touch">Press on the bowl and let go to strike it: hold longer to strike harder. Drag to turn.</span></p>
+  <p id="task" hidden></p>
 </div>
 <div class="ctl"><button id="sound" aria-pressed="false">Enable sound</button></div>
 <button id="step">Break</button>
+<div id="charge"></div>
 <div id="load">Preparing the studio…</div>
 <script type="module" src="src/main.js"></script>
 </body>

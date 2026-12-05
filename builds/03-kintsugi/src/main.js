@@ -36,7 +36,7 @@ const VIEWS = {
 };
 
 const canvas = document.getElementById('c');
-const hud = { load: document.getElementById('load'), step: document.getElementById('step'), sound: document.getElementById('sound') };
+const hud = { load: document.getElementById('load'), step: document.getElementById('step'), sound: document.getElementById('sound'), hint: document.getElementById('hint'), task: document.getElementById('task'), charge: document.getElementById('charge') };
 const sound = createSound();
 
 let R;
@@ -158,8 +158,8 @@ function cameraNow(dt) {
 }
 
 // ---- picking: the bowl node under the pointer, from the grid nodes projected to the screen
-function pick(x, y) {
-  if (st.phase !== 'rest' || !lastCam) return null;
+function pick(x, y, any = false) {
+  if ((!any && st.phase !== 'rest') || !lastCam) return null;
   const vp = M.multiply(lastCam.proj, lastCam.view);
   const W = canvas.clientWidth, H = canvas.clientHeight;
   const bowl = st.bowl, eye = lastCam.eye;
@@ -173,7 +173,7 @@ function pick(x, y) {
       const cx = vp[0] * px + vp[4] * py + vp[8] * pz + vp[12], cy = vp[1] * px + vp[5] * py + vp[9] * pz + vp[13], cw = vp[3] * px + vp[7] * py + vp[11] * pz + vp[15];
       const sx = (cx / cw * 0.5 + 0.5) * W, sy = (0.5 - cy / cw * 0.5) * H;
       const d2 = (sx - x) ** 2 + (sy - y) ** 2;
-      if (d2 > 64 || cw > bz) continue;
+      if (d2 > (any ? 400 : 64) || cw > bz) continue;
       bz = cw; best = { node: n, p: [px, py, pz] };
     }
   };
@@ -182,14 +182,43 @@ function pick(x, y) {
   return best;
 }
 
-// ---- input: tap or click strikes, drag turns, wheel or pinch comes closer, Space steps
+// ---- input. Rest: press on the bowl and let go to strike (longer press, harder blow); drag turns.
+// Pieces lying about: tap one to set it back. Gilding: drag over the cracks to brush the gold on.
 const ptrs = new Map();
-let drag = null;
+let drag = null, charge = null, painting = false;
+const CHARGE_FULL = 1.1;    // seconds of pressing for the hardest blow
+// the piece nearest the pointer on screen (only pieces still lying about)
+function pickPiece(x, y) {
+  if (!lastCam || !st.poses || !st.meshes) return -1;
+  const vp = M.multiply(lastCam.proj, lastCam.view), W = canvas.clientWidth, H = canvas.clientHeight;
+  let best = -1, bd = (PHONE ? 70 : 48) ** 2;
+  for (let i = 0; i < st.meshes.length; i++) {
+    if (st.lost.has(i) || (st.retOn && st.retOn[i])) continue;
+    const px = st.poses[i * 7], py = st.poses[i * 7 + 1], pz = st.poses[i * 7 + 2];
+    const cx = vp[0] * px + vp[4] * py + vp[8] * pz + vp[12], cy = vp[1] * px + vp[5] * py + vp[9] * pz + vp[13], cw = vp[3] * px + vp[7] * py + vp[11] * pz + vp[15];
+    const sx = (cx / cw * 0.5 + 0.5) * W, sy = (0.5 - cy / cw * 0.5) * H;
+    const d2 = (sx - x) ** 2 + (sy - y) ** 2;
+    if (d2 < bd) { bd = d2; best = i; }
+  }
+  return best;
+}
+function brushAt(e) {
+  const r = canvas.getBoundingClientRect();
+  const h = pick(e.clientX - r.left, e.clientY - r.top, true);
+  if (h) cycle.brush([h.p[0], h.p[1] - cycle.LIFT, h.p[2]]);
+  return !!h;
+}
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   ptrs.set(e.pointerId, [e.clientX, e.clientY]);
   drag = { x: e.clientX, y: e.clientY, az: user.az, el: user.el, moved: false, pinch: ptrs.size === 2 ? pinchDist() : 0, dist: user.dist };
   lastInput = clock;
+  if (ptrs.size !== 1) { charge = null; painting = false; return; }
+  const r = canvas.getBoundingClientRect();
+  if (st.phase === 'rest' && !st.pending) {
+    const h = pick(e.clientX - r.left, e.clientY - r.top);
+    if (h) { charge = { h, t0: performance.now(), x: e.clientX, y: e.clientY }; hud.charge.style.left = e.clientX + 'px'; hud.charge.style.top = e.clientY + 'px'; }
+  } else if (st.phase === 'paint') painting = brushAt(e);
 });
 function pinchDist() { const [a, b] = [...ptrs.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); }
 canvas.addEventListener('pointermove', (e) => {
@@ -197,8 +226,10 @@ canvas.addEventListener('pointermove', (e) => {
   ptrs.set(e.pointerId, [e.clientX, e.clientY]);
   lastInput = clock;
   if (ptrs.size === 2 && drag.pinch) { user.dist = clamp(drag.dist * drag.pinch / pinchDist(), 0.16, 1.0); drag.moved = true; return; }
+  // gilding: a drag that starts on the bowl is the brush
+  if (painting) { brushAt(e); return; }
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (Math.hypot(dx, dy) > 6) drag.moved = true;
+  if (Math.hypot(dx, dy) > (charge ? 14 : 6)) { drag.moved = true; charge = null; }
   if (drag.moved) {
     // leave macro by taking the camera where it is now
     if (macro > 0.02) { Object.assign(user, { az: lastCam.az, el: user.el, dist: user.dist }); drag.az = user.az - dx * 0.008; macro = 0; }
@@ -211,12 +242,18 @@ const endPtr = (e) => {
   ptrs.delete(e.pointerId);
   if (drag && !drag.moved && ptrs.size === 0) {
     const r = canvas.getBoundingClientRect();
-    const h = pick(e.clientX - r.left, e.clientY - r.top);
-    if (h) {
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    if (charge) {
+      const h = charge.h, force = clamp((performance.now() - charge.t0) / 1000 / CHARGE_FULL, 0, 1);
       const d = [h.p[0] - lastCam.eye[0], h.p[1] - lastCam.eye[1], h.p[2] - lastCam.eye[2]], l = Math.hypot(...d);
-      cycle.strike(h.node, d.map((x) => x / l));
-    } else if (st.phase !== 'rest') cycle.step(lastCam.az);
+      cycle.strike(h.node, d.map((v) => v / l), force);
+    } else if (st.phase === 'fall' || st.phase === 'broken') {
+      const i = pickPiece(x, y);
+      if (i >= 0) cycle.returnShard(i);
+    } else if (st.phase === 'paint') { /* a tap is a dab, laid on pointerdown */ }
+    else if (st.phase !== 'rest') cycle.step(lastCam.az);
   }
+  charge = null; painting = false;
   if (ptrs.size === 0) drag = null;
   lastInput = clock;
 };
@@ -243,7 +280,7 @@ function sizeCanvas() {
 }
 
 // ---- the frame
-let lastSig = '', lastKind = 'live', updMs = 0, lastCam = null, last = performance.now(), acc = 0, shadowVersion = -1, frameMs = 16, frames = 0;
+let lastTask = null, lastSig = '', lastKind = 'live', updMs = 0, lastCam = null, last = performance.now(), acc = 0, shadowVersion = -1, frameMs = 16, frames = 0;
 function buildFrame(dt) {
   syncMeshes();
   const c = cameraNow(dt);
@@ -281,21 +318,37 @@ function buildFrame(dt) {
     const hiddenNew = ru >= 0 && ru < 0.6;
     if (!hiddenNew) objects.push({ mesh: cache.whole.mesh, model: translate([cache.whole.centre[0], cache.whole.centre[1] + cycle.LIFT + drop, cache.whole.centre[2]]), centre: cache.whole.centre, mat: 0, seed: st.bowl.seed, glaze: glazeOf(st.bowl.seed), flow: 2 });
   } else {
+    const dabs = cycle.dabs();
     for (const p of cycle.pieces()) {
       const e = cache.shards[p.i];
       if (!e) continue;
-      objects.push({ mesh: e.mesh, model: p.model, centre: e.centre, mat: 0, seed: st.bowl.seed, glaze: glazeOf(st.bowl.seed), hidden: p.hidden, forceGold: p.gold ? 1 : 0, fillShow: st.fillShow, flow: st.flow, crack: st.crack });
+      objects.push({ mesh: e.mesh, model: p.model, centre: e.centre, mat: 0, seed: st.bowl.seed, glaze: glazeOf(st.bowl.seed), hidden: p.hidden, forceGold: p.gold ? 1 : 0, fillShow: st.fillShow, flow: st.flow, crack: st.crack, dabs: dabs ? dabs.buf : null, dabN: dabs ? dabs.n : 0 });
     }
   }
   const sv = st.version * 1000 + st.retired.length;
   const dirty = st.moving || shadowVersion !== sv || st.phase === 'mend';
   shadowVersion = sv;
-  hud.step.textContent = STEP_LABEL[st.phase] || 'Break';
+  hud.step.textContent = (st.hands && (st.phase === 'broken' || st.phase === 'fall') ? 'Gather the rest' : st.phase === 'paint' ? 'Fill the rest' : STEP_LABEL[st.phase]) || 'Break';
+  // the blow gathering under a press
+  if (charge) {
+    const k = clamp((performance.now() - charge.t0) / 1000 / CHARGE_FULL, 0, 1);
+    hud.charge.classList.add('on'); hud.charge.classList.toggle('hard', k >= 1);
+    hud.charge.style.transform = `scale(${(1 - 0.7 * k).toFixed(3)})`;
+  } else hud.charge.classList.remove('on');
+  canvas.classList.toggle('brush', st.phase === 'paint');
+  canvas.classList.toggle('pieces', st.hands && (st.phase === 'broken' || st.phase === 'fall'));
+  // the one hint line says what to do now
+  let task = '';
+  if (st.hands && (st.phase === 'fall' || st.phase === 'broken')) { const [n, of] = cycle.homeCount(); task = `Tap the pieces to set them back: ${n} of ${of}`; }
+  else if (st.phase === 'paint') task = `Brush the cracks with gold: ${Math.round(st.cover * 100)}%`;
+  else if (st.hands && (st.phase === 'hold' || st.phase === 'gather')) task = 'All the pieces are home';
+  else if (st.hands && st.phase === 'mend') task = 'The lacquer runs into the rest of the cracks';
+  if (task !== lastTask) { lastTask = task; hud.task.textContent = task; hud.task.hidden = !task; hud.hint.hidden = !!task; }
   return { w, h, cam: { view, proj, eye: c.eye, near: 0.02, far: 4.0, focus: c.focus, aperture: c.aperture }, objects, shadowsDirty: dirty, time: clock, debug: DEBUG, foot: cache.whole && ru < 0 ? [0, 0, FOOT_R, 1] : [0, 0, 0, 0] };
 }
 function signature() {
   const r = (a) => a.map((x) => x.toFixed(5)).join(',');
-  const live = ['crack', 'fall', 'gather', 'mend'].includes(st.phase) || st.pending;
+  const live = ['crack', 'fall', 'gather', 'mend', 'paint'].includes(st.phase) || st.moving || st.pending || !!charge;
   return [r(lastCam.eye), r(lastCam.tgt), lastCam.fov.toFixed(5), lastCam.focus.toFixed(4), lastCam.aperture.toFixed(2), st.version, st.phase, live ? clock : 0, st.retired.length, cache.shelf.size, canvas.width, canvas.height, macro > 0.001 && macro < 0.999 ? clock : 0].join('|');
 }
 const lerp = (a, b, t) => a + (b - a) * t;

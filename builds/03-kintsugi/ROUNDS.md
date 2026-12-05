@@ -100,6 +100,13 @@ Weakest three (from 390 px phone stills and the harvest checklist):
    choice, mistakes fixed and known flaws.
 Also: share picture, icon and home page card.
 
+## Round 6 (5 Dec 2026, after Sam played it): you do the mending
+Sam: "visually impressive but not that engaging to interact with". You clicked once, then watched: the gathering and the gold ran by themselves. Now each stage is yours (left alone, the bowl still runs the old loop by itself).
+1. **Strike: how hard is your choice.** Press on the bowl and let go: a ring closes in while you press (gold at full strength, 1.1 s). A light tap breaks it into a few big pieces and loses one chip at most; a hard blow gives up to 22 pieces and more lost chips, and they fly further.
+2. **Gather: piece by piece.** "Tap the pieces to set them back: 3 of 14". Each piece you tap lifts off the board and flies home along its own fall, run backwards, and seats with a small ceramic tick. "Gather the rest" (or Space) sends the others home together. Left alone for 14 s, they gather by themselves.
+3. **Mend: you brush the gold on.** The cracks show as dark hairlines; drag over them and the lacquer goes on under the brush and runs a short way along the crack (the wet sheen at its edge). The line shows how much is done: "Brush the cracks with gold: 64%". At 88% (or after 12 s without a touch, or "Fill the rest") the lacquer runs into the cracks you missed. The shader shows a seam where any brush mark covers it (48 marks at most, each growing to 22 mm); the page counts which short pieces of crack are covered.
+Checked in headless Edge: hold to strike (19 and 13 pieces for a hard and a light press), three real clicks set three different pieces home, a mouse drag across the front laid 7 marks and covered 21–23% of the cracks, the rest filled and the bowl went back to rest with its new seams. At 390 px with touch: a long press strikes, and the line reads "Tap the pieces to set them back: 0 of 14".
+
 ## Still open
 - Not checked on a real phone or a strong GPU; sound checked for errors, not by ear.
 - Crack hairlines alias a little before the pieces part.

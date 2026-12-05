@@ -126,6 +126,9 @@ uniform mat4 uModel;
 uniform vec3 uEye;
 uniform int uMat;                 // 0 bowl, 1 board, 2 backdrop, 3 shelf wood
 uniform float uFlow;              // how far the gold has flowed (0..1); 2 = all laid
+uniform float uPaint;             // 1 while the viewer brushes the gold on by hand
+uniform vec4 uDabs[48];           // ...each place the brush has touched (bowl space) and how far the lacquer has run from it
+uniform int uDabN;
 uniform float uFillShow;          // gold fills of this mend (0..1)
 uniform float uForceGold;         // draw this piece all in gold (a lost chip being filled)
 uniform float uCrack;             // crack lines shown up to this time (-1: none)
@@ -238,6 +241,7 @@ void main() {
     vec3 tTheta = normalize(vec3(-sin(th), 0.0, cos(th)));
     vec3 tV = normalize(cross(vBN, tTheta));
     float rr = length(bp.xz);
+    float dabEdge = 1e3;
 #if PART == 2
     // ---- gold: seam beads, filled chips, a lost chip being filled
     if (kind > 3.5 && uForceGold < 0.5) {
@@ -247,14 +251,24 @@ void main() {
         o = vec4(vec3(0.012, 0.009, 0.007), 1.0);
         return;
       }
-      // the gold flows in from the place struck: a bead shows once the flow has reached it
-      if (vGold.x > uFlow) discard;
+      // the gold flows in from the place struck: a bead shows once the flow has reached it;
+      // brushed by hand, it shows where the brush has been and runs a little way along the crack
+      if (uPaint > 0.5 && vGold.x >= 0.0) {
+        for (int i = 0; i < 48; i++) { if (i >= uDabN) break; dabEdge = min(dabEdge, length(vB - uDabs[i].xyz) - uDabs[i].w); }
+        // not brushed yet: the crack shows as a dark hairline, so the viewer can see where to brush
+        if (dabEdge > 0.0 && vGold.x > uFlow) {
+          if (abs(vGold.z) > 0.45) discard;
+          o = vec4(vec3(0.012, 0.009, 0.007), 1.0);
+          return;
+        }
+      } else if (vGold.x > uFlow) discard;
     }
     // a lost chip being filled: the gold grows in from the edges of the gap
     if (uForceGold > 0.5 && (vnoise(vB * 260.0) * 0.6 + vnoise(vB * 900.0) * 0.25) + 0.08 > uFillShow * 0.93) discard;
     {
       // gold lacquer: soft hammered surface, warm metal; still wet just behind the flowing edge
       float wet = kind > 3.5 ? smoothstep(0.08, 0.0, uFlow - vGold.x) * step(vGold.x, 1.5) * step(0.0, vGold.x) : 0.0;
+      if (kind > 3.5 && dabEdge < 0.5) wet = max(wet, smoothstep(-0.006, 0.0, dabEdge));
       vec3 hp = bp * 1300.0 + uSeed;
       vec3 g = vec3(vnoise(hp), vnoise(hp + 5.1), vnoise(hp + 9.7)) - 0.5;
 #if FAR

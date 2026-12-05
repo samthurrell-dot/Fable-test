@@ -108,6 +108,7 @@ export async function createRenderer(canvas, { phone = false } = {}) {
         U.uMat = ob.mat || 0; U.uCentre = ob.centre || [0, 0, 0];
         U.uForceGold = ob.forceGold || 0; U.uFillShow = ob.fillShow ?? 1;
         U.uSeed = ob.seed ?? 1; U.uFlow = ob.flow ?? 2; U.uCrack = ob.crack ?? -1;
+        U.uPaint = ob.dabs ? 1 : 0; if (ob.dabs) { U.uDabs = ob.dabs; U.uDabN = ob.dabN; }
         if (ob.glaze) { U.uGlazeThin = ob.glaze[0]; U.uGlazeThick = ob.glaze[1]; }
       }
       setUniforms(gl, prog, U);

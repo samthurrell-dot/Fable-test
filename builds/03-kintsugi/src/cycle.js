@@ -27,7 +27,19 @@ export const STRIKE = {
   spin: 22,            // spin at the hit (rad/s)
   lostSpeed: 1.6,      // a lost chip flies off at this speed
 };
-const LIFT = 0.0006;   // the bowl stands on its contact points' radius
+const LIFT = 0.0006;
+// when the viewer breaks the bowl by hand, they also gather it and brush the gold on
+export const HANDS = {
+  flyHome: 0.85,       // seconds for a tapped piece to fly home
+  waitGather: 14,      // left alone this long with pieces lying about: they gather by themselves
+  waitPaint: 12,       // ...and the gold runs in by itself
+  dab0: 0.006,         // the lacquer under the brush (m)
+  run: 0.012,          // ...then runs along the crack at this speed (m/s)
+  dabMax: 0.022,       // ...up to this far from the touch
+  maxDabs: 48,
+  enough: 0.88,        // share of the cracks brushed before the rest fills by itself
+  flowRest: 1.6,       // seconds for the rest to fill
+};   // the bowl stands on its contact points' radius
 
 // ground for the pieces: the board's top, and the paper floor beyond it
 function ground(x, z) {
@@ -45,18 +57,21 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
   };
 
   // the work of a break, in pieces so the page never stalls long (a generator: one step a frame)
-  function* breakJob(hitNode, dir) {
+  function* breakJob(hitNode, dir, force) {
     const bowl = st.bowl, s = st.bowlSeed * 101 + st.strikes * 17 + 3;
-    const fr = B.fracture(bowl, hitNode, s); yield;
+    // a light tap breaks the bowl into a few big pieces; a hard blow into many, with chips lost
+    const opts = force == null ? {} : { seeds: Math.round(7 + 15 * force), chips: Math.round(1 + 4 * force) };
+    const fr = B.fracture(bowl, hitNode, s, opts); yield;
     B.smoothCracks(bowl, fr, 3);
     const gold = B.goldTimes(bowl, fr); yield;
     const meshes = B.shardMeshes(bowl, fr, { goldT: gold }); yield;
     const defs = meshes.map((m, i) => B.shardBodyDef(bowl, fr, i, m.centre)); yield;
-    return { fr, gold, meshes, defs, dir };
+    return { fr, gold, meshes, defs, dir, force };
   }
 
   function startBreak(job) {
-    const { fr, gold, meshes, defs, dir } = job;
+    const { fr, gold, meshes, defs, dir, force } = job;
+    const k = force == null ? 1 : 0.55 + 0.6 * force;
     st.fr = fr; st.gold = gold; st.meshes = meshes;
     st.homes = meshes.map((m) => [m.centre[0], m.centre[1] + LIFT, m.centre[2]]);
     st.sim = createShardSim(defs, st.homes, { ground });
@@ -68,7 +83,7 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
       const out = v3.norm([c[0], 0, c[2]]);
       const away = v3.norm(v3.sub(c, H));
       const r = B.rng(fr.seed * 31 + i);
-      let v = v3.add(v3.add(v3.mul(out, 0.07 + STRIKE.burst * f), v3.mul(dir, STRIKE.push * f)), v3.mul(away, 0.25 * f));
+      let v = v3.add(v3.add(v3.mul(out, 0.07 + STRIKE.burst * f * k), v3.mul(dir, STRIKE.push * f * k)), v3.mul(away, 0.25 * f * k));
       v[1] += 0.12 * f + 0.05 * r();
       let w = [(r() - 0.5) * STRIKE.spin * f, (r() - 0.5) * STRIKE.spin * f, (r() - 0.5) * STRIKE.spin * f];
       if (st.lost.has(i)) {
@@ -79,16 +94,19 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
       st.sim.kick(i, v, w);
     });
     st.poses = st.sim.frame(0).slice();
+    st.ret = new Float32Array(meshes.length); st.retOn = new Uint8Array(meshes.length); st.waitT = 0;
     st.phase = 'crack'; st.t = 0; st.crack = 0; st.flow = -0.5; st.fillShow = 0;
     st.version++;
     onEvent({ type: 'crack', hit: H, shards: meshes.length });
   }
 
   // strike the bowl at a node (from the pointer, or chosen when idle)
-  function strike(hitNode, dir = st.hitDir) {
+  function strike(hitNode, dir = st.hitDir, force = null) {
     if (st.phase !== 'rest' || st.pending) return false;
     st.strikes++;
-    st.pending = breakJob(hitNode, dir);
+    // struck by hand: the viewer gathers the pieces and brushes the gold on themselves
+    st.hands = force != null;
+    st.pending = breakJob(hitNode, dir, force);
     onEvent({ type: 'strike', pos: B.outerPoint(st.bowl, hitNode), gen: st.bowl.gen });
     return true;
   }
@@ -107,6 +125,7 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
   function finishMend() {
     B.mend(st.bowl, st.fr, st.gold);
     st.meshes = null; st.fr = null; st.sim = null; st.poses = null; st.lost = new Set();
+    st.dabs = null; st.seams = null; st.cover = 0; st.hands = false;
     st.phase = 'rest'; st.t = 0; st.flow = 2; st.crack = -1;
     st.restT = TIMING.rest;
     st.version++;
@@ -161,11 +180,15 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
         for (const e of ev) onEvent({ type: 'clink', ...e });
         st.poses = st.sim.frame(st.sim.frames.length - 1);
         st.moving = true;
-        if ((st.sim.allAsleep() && st.t > 0.8) || st.t > TIMING.fallMax) { st.phase = 'broken'; st.t = 0; }
+        if ((st.sim.allAsleep() && st.t > 0.8) || st.t > TIMING.fallMax) { st.phase = 'broken'; st.t = 0; st.poses = st.poses.slice(); }
         break;
       }
       case 'broken':
-        if (idle && st.t > TIMING.broken) gather();
+        if (!st.hands) { if (idle && st.t > TIMING.broken) gather(); break; }
+        // by hand: each piece tapped flies home along its fall, run backwards
+        st.waitT = idle ? st.waitT + dt : 0;
+        if (returnStep(dt)) { st.phase = 'hold'; st.t = 0; onEvent({ type: 'home' }); }
+        else if (st.waitT > HANDS.waitGather) gather();   // left alone: carry on by itself
         break;
       case 'gather': {
         // time runs back: slow to start, slower still as the pieces meet
@@ -177,10 +200,21 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
         break;
       }
       case 'hold':
-        if (st.t >= TIMING.hold) { st.phase = 'mend'; st.t = 0; onEvent({ type: 'gold' }); }
+        if (st.t >= TIMING.hold) {
+          if (st.hands) startPaint();
+          else { st.phase = 'mend'; st.t = 0; onEvent({ type: 'gold' }); }
+        }
         break;
+      case 'paint': {
+        // the viewer brushes lacquer onto the cracks; it runs a little way from each touch
+        st.moving = true;
+        st.waitT = idle ? st.waitT + dt : 0;
+        updateCover();
+        if (st.cover >= HANDS.enough || st.waitT > HANDS.waitPaint || st.dabs.length >= HANDS.maxDabs) flowRest();
+        break;
+      }
       case 'mend': {
-        const u = Math.min(1, st.t / TIMING.mend);
+        const u = Math.min(1, st.t / (st.dabs ? HANDS.flowRest : TIMING.mend));
         st.flow = u * 1.04;
         st.fillShow = Math.max(0, Math.min(1, (u - 0.25) / 0.6));
         if (u >= 1) finishMend();
@@ -200,9 +234,118 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
       let n = 0; while (!st.sim.allAsleep() && n++ < 200) st.sim.advance(1 / 60);
       gather();
     } else if (st.phase === 'gather' || st.phase === 'hold') { st.poses = st.sim.frame(0).slice(); st.phase = 'mend'; st.t = 0; onEvent({ type: 'gold' }); }
+    else if (st.phase === 'paint') flowRest();
     else if (st.phase === 'mend') finishMend();
   }
-  function gather() { st.phase = 'gather'; st.t = 0; onEvent({ type: 'gather' }); }
+  function gather() {
+    // pieces already set back by hand stay put; the rest run back together
+    if (st.hands && st.retOn && st.retOn.some((x) => x)) {
+      for (let i = 0; i < st.meshes.length; i++) if (!st.lost.has(i)) st.retOn[i] = 1;
+      st.waitT = -1e9;   // (no second call)
+      return;
+    }
+    st.phase = 'gather'; st.t = 0; onEvent({ type: 'gather' });
+  }
+
+  // ---- by hand: set a piece back
+  function returnShard(i) {
+    if (st.phase !== 'broken' && st.phase !== 'fall') return false;
+    if (!st.meshes || st.lost.has(i) || st.retOn[i]) return false;
+    if (st.phase === 'fall') { let n = 0; while (!st.sim.allAsleep() && n++ < 200) st.sim.advance(1 / 60); st.phase = 'broken'; st.t = 0; st.poses = st.sim.frame(st.sim.frames.length - 1).slice(); }
+    st.retOn[i] = 1;
+    onEvent({ type: 'lift', body: i });
+    return true;
+  }
+  function poseOne(i, t, out) {
+    const fr = st.sim.frames, F = fr.length - 1;
+    const k = Math.max(0, Math.min(F, Math.floor(t))), f = Math.min(1, Math.max(0, t - k));
+    const A = fr[k], Bf = fr[Math.min(F, k + 1)], o = i * 7;
+    for (let c = 0; c < 3; c++) out[o + c] = A[o + c] + (Bf[o + c] - A[o + c]) * f;
+    let d = 0; for (let c = 3; c < 7; c++) d += A[o + c] * Bf[o + c];
+    const sg = d < 0 ? -1 : 1; let l = 0;
+    for (let c = 3; c < 7; c++) { out[o + c] = A[o + c] + (Bf[o + c] * sg - A[o + c]) * f; l += out[o + c] ** 2; }
+    l = Math.sqrt(l); for (let c = 3; c < 7; c++) out[o + c] /= l;
+  }
+  // advance the pieces on their way home; true when every piece that was not lost is home
+  function returnStep(dt) {
+    const F = st.sim.frames.length - 1;
+    let all = true;
+    for (let i = 0; i < st.meshes.length; i++) {
+      if (st.lost.has(i)) continue;
+      if (!st.retOn[i]) { all = false; continue; }
+      if (st.ret[i] < 1) {
+        st.moving = true;
+        st.ret[i] = Math.min(1, st.ret[i] + dt / HANDS.flyHome);
+        poseOne(i, (1 - easeInOut(st.ret[i])) * F, st.poses);
+        if (st.ret[i] >= 1) onEvent({ type: 'seat', body: i, pos: st.homes[i] });
+        else all = false;
+      }
+    }
+    return all;
+  }
+  function homeCount() {
+    let n = 0, of = 0;
+    if (!st.meshes) return [0, 0];
+    for (let i = 0; i < st.meshes.length; i++) { if (st.lost.has(i)) continue; of++; if (st.ret && st.ret[i] >= 1) n++; }
+    return [n, of];
+  }
+
+  // ---- by hand: brushing the gold on
+  function startPaint() {
+    st.phase = 'paint'; st.t = 0; st.waitT = 0; st.dabs = []; st.cover = 0; st.flow = -0.5;
+    // the new cracks, as short pieces with a point on the outside and the inside of the wall
+    const bowl = st.bowl, walls = st.fr.walls, seams = [];
+    const P = (arr, n) => [arr[n * 3], arr[n * 3 + 1], arr[n * 3 + 2]];
+    for (let c = 0; c < bowl.nCell; c++) {
+      const i = c % B.NT, j = (c / B.NT) | 0;
+      for (const [e, a, b] of [[c * 2, B.nodeIndex(i + 1, j), B.nodeIndex(i + 1, j + 1)], [c * 2 + 1, B.nodeIndex(i, j + 1), B.nodeIndex(i + 1, j + 1)]]) {
+        if (!walls[e]) continue;
+        const mid = (arr) => { const p = P(arr, a), q = P(arr, b); return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2]; };
+        seams.push({ o: mid(bowl.nodesO), i: mid(bowl.nodesI), done: false });
+      }
+    }
+    st.seams = seams;
+    st.version++;
+    onEvent({ type: 'brush-ready' });
+  }
+  const dabR = (d, now) => Math.min(HANDS.dabMax, HANDS.dab0 + (now - d[4]) * HANDS.run);
+  // touch the brush to the bowl at p (bowl space)
+  function brush(p) {
+    if (st.phase !== 'paint') return false;
+    const now = st.t;
+    for (const d of st.dabs) if (Math.hypot(p[0] - d[0], p[1] - d[1], p[2] - d[2]) < dabR(d, now) * 0.5) return false;
+    if (st.dabs.length >= HANDS.maxDabs) return false;
+    st.dabs.push([p[0], p[1], p[2], HANDS.dab0, now]);
+    onEvent({ type: 'brush', pos: p });
+    return true;
+  }
+  function updateCover() {
+    if (!st.seams || !st.seams.length) { st.cover = 1; return; }
+    const now = st.t;
+    let n = 0;
+    for (const s of st.seams) {
+      if (!s.done) for (const d of st.dabs) {
+        const r = dabR(d, now);
+        if (Math.hypot(s.o[0] - d[0], s.o[1] - d[1], s.o[2] - d[2]) < r || Math.hypot(s.i[0] - d[0], s.i[1] - d[1], s.i[2] - d[2]) < r) { s.done = true; break; }
+      }
+      if (s.done) n++;
+    }
+    st.cover = n / st.seams.length;
+  }
+  // enough brushed (or the viewer has stopped): the lacquer runs into the rest of the cracks
+  function flowRest() {
+    if (st.phase !== 'paint') return;
+    st.phase = 'mend'; st.t = 0;
+    onEvent({ type: 'gold' });
+  }
+  // the brush marks for the shader: place and how far the lacquer has run from each
+  const dabBuf = new Float32Array(48 * 4);
+  function dabs() {
+    if (!st.dabs) return null;
+    const now = st.phase === 'paint' ? st.t : 1e3;
+    st.dabs.forEach((d, k) => dabBuf.set([d[0], d[1], d[2], dabR(d, now)], k * 4));
+    return { buf: dabBuf, n: st.dabs.length };
+  }
 
   // what to draw: the whole bowl, or each shard at its pose
   function pieces() {
@@ -214,7 +357,7 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
       const lost = st.lost.has(i);
       // a lost chip is gone once it has left the board; in the mend its gap fills with gold
       let hidden = false;
-      if (lost && (st.phase === 'fall' || st.phase === 'broken' || st.phase === 'gather' || st.phase === 'hold')) {
+      if (lost && (st.phase === 'fall' || st.phase === 'broken' || st.phase === 'gather' || st.phase === 'hold' || st.phase === 'paint')) {
         hidden = Math.abs(p[0]) > BOARD.x * 0.9 || Math.abs(p[2]) > BOARD.z * 1.6 || p[1] < -0.01 || st.phase !== 'fall';
       }
       const gold = lost && st.phase === 'mend';
@@ -223,5 +366,5 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
     return out;
   }
 
-  return { st, update, strike, autoStrike, step, pieces, LIFT };
+  return { st, update, strike, autoStrike, step, pieces, LIFT, returnShard, homeCount, brush, dabs };
 }

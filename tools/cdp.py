@@ -3,7 +3,7 @@ standard library (no Playwright here). Loads a page at a size, waits for a condi
 steps, and saves screenshots.
 
   python tools/cdp.py URL --size 1280x720 [--mobile] [--wait "js expression"] [--timeout 120]
-         [--step "eval:js" | "shot:file.png" | "sleep:2" | "key:Space" | "click:x,y" | "wait:js"]...
+         [--step "eval:js" | "shot:file.png" | "sleep:2" | "key:Space" | "click:x,y" | "hold:x,y,secs" | "wait:js"]...
 
 Steps run in order after the wait. Each eval prints its result. A screenshot of the whole page
 goes to the file named. The headless browser uses its own profile in --profile (default: a
@@ -158,6 +158,13 @@ def main():
                     p.call('Input.dispatchMouseEvent', type='mouseMoved', x=x, y=y)
                     for t in ('mousePressed', 'mouseReleased'):
                         p.call('Input.dispatchMouseEvent', type=t, x=x, y=y, button='left', clickCount=1)
+            elif kind == 'hold':
+                # hold:x,y,seconds: press the mouse, keep still, let go
+                x, y, secs = map(float, arg.split(','))
+                p.call('Input.dispatchMouseEvent', type='mouseMoved', x=x, y=y)
+                p.call('Input.dispatchMouseEvent', type='mousePressed', x=x, y=y, button='left', buttons=1, clickCount=1)
+                time.sleep(secs)
+                p.call('Input.dispatchMouseEvent', type='mouseReleased', x=x, y=y, button='left', clickCount=1)
             elif kind == 'move':
                 x, y = map(float, arg.split(','))
                 p.call('Input.dispatchMouseEvent', type='mouseMoved', x=x, y=y)
