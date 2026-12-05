@@ -385,6 +385,7 @@ export function mend(bowl, fr, times) {
 
 // ---- meshes
 // For each shard: a mesh in the shard's own frame (positions minus its centre), and the centre.
+// idx holds three parts one after another (glaze and clay, broken faces, gold); ranges gives each.
 // Vertex layout (13 floats): position 3, normal 3, theta, v, kind, fill, goldT, seamGen, side
 //   kind: 0 outer surface, 1 inner surface, 2 broken face (bare clay), 3 rim, 4 gold seam bead
 //   fill: 1 where the cell was filled with gold; goldT: when the gold reaches this seam (0..1,
@@ -395,14 +396,19 @@ export function shardMeshes(bowl, fr, { goldT = null, onlyShards = null } = {}) 
   const walls = fr ? fr.walls : new Uint8Array(bowl.nCell * 2);
   const n = fr ? fr.nShards : 1;
   const out = [];
-  for (let s = 0; s < n; s++) out.push({ v: [], idx: [], cells: 0, centre: [0, 0, 0], pts: [] });
+  for (let s = 0; s < n; s++) out.push({ v: [], idx: null, parts: [[], [], []], cells: 0, centre: [0, 0, 0], pts: [], share: new Map() });
   const O = (nn) => P(bowl.nodesO, nn), I = (nn) => P(bowl.nodesI, nn);
   const NO = (nn) => P(bowl.nrmO, nn), NI = (nn) => P(bowl.nrmI, nn);
   const vert = (m, p, nrm, th, v, kind, fill, gt = 2, gen = 0, side = 0) => {
     m.v.push(p[0], p[1], p[2], nrm[0], nrm[1], nrm[2], th, v, kind, fill, gt, gen, side);
     return m.v.length / STRIDE - 1;
   };
-  const quad = (m, a, b, c, d) => m.idx.push(a, b, c, a, c, d);
+  // triangles go to one of three lists by what they are, drawn by different programs:
+  // 0 glaze and bare clay, 1 broken faces, 2 gold (beads and filled cells)
+  const quad = (m, a, b, c, d) => {
+    const k = m.v[a * STRIDE + 8], f = m.v[a * STRIDE + 9];
+    m.parts[k > 3.5 || f > 0.5 ? 2 : k > 1.5 && k < 2.5 ? 1 : 0].push(a, b, c, a, c, d);
+  };
   for (let j = 0; j < NV; j++) for (let i = 0; i < NT; i++) {
     const c = cellIndex(i, j), s = label[c];
     if (onlyShards && !onlyShards.has(s)) continue;
@@ -412,16 +418,20 @@ export function shardMeshes(bowl, fr, { goldT = null, onlyShards = null } = {}) 
     const th0 = (i / NT) * TAU, th1 = ((i + 1) / NT) * TAU, v0 = bowl.v[n00], v1 = bowl.v[n01];
     m.cells++;
     // outer (faces out), inner (faces in)
-    {
-      const a = vert(m, O(n00), NO(n00), th0, v0, 0, fill), b = vert(m, O(n10), NO(n10), th1, v0, 0, fill);
-      const cc = vert(m, O(n11), NO(n11), th1, v1, 0, fill), d = vert(m, O(n01), NO(n01), th0, v1, 0, fill);
-      quad(m, a, d, cc, b);
-    }
-    {
-      const a = vert(m, I(n00), NI(n00), th0, v0, 1, fill), b = vert(m, I(n10), NI(n10), th1, v0, 1, fill);
-      const cc = vert(m, I(n11), NI(n11), th1, v1, 1, fill), d = vert(m, I(n01), NI(n01), th0, v1, 1, fill);
-      quad(m, a, b, cc, d);
-    }
+    // outer (faces out), inner (faces in); neighbouring cells of one shard share these vertices
+    // (key: grid column 0..NT so the angle does not wrap inside a cell, row, surface, gold fill)
+    const sv = (ii, jj, kind) => {
+      const key = ((jj * (NT + 1) + ii) * 2 + kind) * 2 + fill;
+      let id = m.share.get(key);
+      if (id === undefined) {
+        const nn = nodeIndex(ii, jj);
+        id = vert(m, kind ? I(nn) : O(nn), kind ? NI(nn) : NO(nn), (ii / NT) * TAU, bowl.v[nn], kind, fill);
+        m.share.set(key, id);
+      }
+      return id;
+    };
+    quad(m, sv(i, j, 0), sv(i, j + 1, 0), sv(i + 1, j + 1, 0), sv(i + 1, j, 0));
+    quad(m, sv(i, j, 1), sv(i + 1, j, 1), sv(i + 1, j + 1, 1), sv(i, j + 1, 1));
     m.pts.push(n00);
     // broken faces on the cell's sides where it meets another piece
     const side = (na, nb, outward) => {
@@ -519,6 +529,11 @@ export function shardMeshes(bowl, fr, { goldT = null, onlyShards = null } = {}) 
   }
   // centres, contact points, and positions moved into each shard's own frame
   for (const m of out) {
+    m.share = null;
+    // one index list, with the range of each part: ranges[k] = [first, count]
+    m.idx = m.parts[0].concat(m.parts[1], m.parts[2]);
+    m.ranges = [[0, m.parts[0].length], [m.parts[0].length, m.parts[1].length], [m.parts[0].length + m.parts[1].length, m.parts[2].length]];
+    m.parts = null;
     if (!m.v.length) continue;
     let cx = 0, cy = 0, cz = 0, k = 0;
     for (let q = 0; q < m.v.length; q += STRIDE) { cx += m.v[q]; cy += m.v[q + 1]; cz += m.v[q + 2]; k++; }

@@ -14,8 +14,8 @@
 import { Body, quat, v3 } from './rigid.js';
 
 export const SIM = {
-  dt: 1 / 240,         // substep (s): smaller is steadier, costs more
-  iterations: 4,       // contact passes per substep
+  dt: 1 / 180,         // substep (s): smaller is steadier, costs more
+  iterations: 3,       // contact passes per substep
   gravity: 9.81,
   bounce: 0.22,        // restitution on hard hits (stoneware on oiled wood: low)
   mu: 0.55,            // friction of a shard on the board
@@ -82,7 +82,7 @@ export function createShardSim(defs, homes, { ground = () => ({ h: 0, n: [0, 1, 
     if (a.asleep && b.asleep) return;
     if (v3.len(v3.sub(a.pos, b.pos)) > a.rad + b.rad) return;
     const sa = a.def.spheres, sb = b.def.spheres;
-    const pa = sa.map((s) => quat.rot(a.q, s.p)), pb = sb.map((s) => quat.rot(b.q, s.p));
+    const pa = a.rotSph, pb = b.rotSph;          // sphere offsets turned by the body, once per substep
     for (let i = 0; i < sa.length; i++) {
       const wa = v3.add(a.pos, pa[i]);
       if (v3.len(v3.sub(wa, b.pos)) > b.rad + sa[i].r) continue;
@@ -120,6 +120,7 @@ export function createShardSim(defs, homes, { ground = () => ({ h: 0, n: [0, 1, 
       b.v[1] -= S.gravity * dt;
       b.w = v3.mul(b.w, 1 - S.angDamp * dt);
     }
+    for (const b of bodies) b.rotSph = b.def.spheres.map((s) => quat.rot(b.q, s.p));
     for (let it = 0; it < S.iterations; it++) {
       const first = it === 0;
       for (const b of bodies) if (!b.asleep) groundStep(b, dt, first);

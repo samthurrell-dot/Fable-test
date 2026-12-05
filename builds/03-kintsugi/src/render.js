@@ -8,8 +8,8 @@ import { STRIDE } from '../engine/bowl.js';
 import * as S from './shaders.js';
 
 export const LENS = {
-  aperture: 9,         // blur (px at 1080 lines) of a thing twice as far as the focus
-  maxCoc: 14,          // the most blur any pixel gets (px at 1080 lines)
+  aperture: 15,        // blur (px at 1080 lines) of a thing twice as far as the focus
+  maxCoc: 22,          // the most blur any pixel gets (px at 1080 lines)
   exposure: 1.0,
 };
 const KEY_DIR = norm([-0.56, 0.62, 0.55]), TOP_DIR = norm([0.08, 0.97, -0.24]);
@@ -18,7 +18,7 @@ const SHADOW_HALF = 0.34;     // half size of the area the shadow maps cover (m)
 function norm(a) { const l = Math.hypot(...a); return a.map((x) => x / l); }
 
 // one mesh on the GPU, in the 13-float layout of engine/bowl.js
-export function uploadMesh(gl, verts, idx) {
+export function uploadMesh(gl, verts, idx, ranges = null) {
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
   const vbo = gl.createBuffer();
@@ -33,7 +33,7 @@ export function uploadMesh(gl, verts, idx) {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx instanceof Uint32Array ? idx : new Uint32Array(idx), gl.STATIC_DRAW);
   gl.bindVertexArray(null);
-  return { vao, count: idx.length, dispose() { gl.deleteVertexArray(vao); gl.deleteBuffer(vbo); gl.deleteBuffer(ibo); } };
+  return { vao, count: idx.length, ranges: ranges || [[0, idx.length], [0, 0], [0, 0]], dispose() { gl.deleteVertexArray(vao); gl.deleteBuffer(vbo); gl.deleteBuffer(ibo); } };
 }
 
 function colourTarget(gl, w, h) {
@@ -51,11 +51,31 @@ export async function createRenderer(canvas, { phone = false } = {}) {
   if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('This page needs float render targets.');
   gl.getExtension('OES_texture_float_linear');
   const progs = await createProgramsAsync(gl, {
-    surf: [S.SURF_VS, S.SURF_FS], depth: [S.DEPTH_VS, S.DEPTH_FS],
-    coc: [S.QUAD_VS, S.COC_FS], dof: [S.QUAD_VS, S.DOF_FS], fin: [S.QUAD_VS, S.FINAL_FS],
+    glaze: [S.SURF_VS, S.SURF_FS.glaze], broken: [S.SURF_VS, S.SURF_FS.broken], gold: [S.SURF_VS, S.SURF_FS.gold], far: [S.SURF_VS, S.SURF_FS.far], goldFar: [S.SURF_VS, S.SURF_FS.goldFar],
+    wood: [S.SURF_VS, S.SURF_FS.wood], paper: [S.SURF_VS, S.SURF_FS.paper], depth: [S.DEPTH_VS, S.DEPTH_FS],
+    coc: [S.QUAD_VS, S.COC_FS], woodBake: [S.QUAD_VS, S.WOOD_BAKE_FS], dof: [S.QUAD_VS, S.DOF_FS], fin: [S.QUAD_VS, S.FINAL_FS],
   });
   const keySh = createShadowTarget(gl, phone ? 1536 : 2048), topSh = createShadowTarget(gl, 1024);
   const emptyVao = gl.createVertexArray();
+  // bake the walnut grain once into a mipmapped texture (it never changes)
+  const WOOD_TEX = phone ? 1024 : 2048;
+  const woodTex = createTexture(gl, WOOD_TEX, WOOD_TEX, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+  {
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, woodTex, 0);
+    gl.viewport(0, 0, WOOD_TEX, WOOD_TEX);
+    gl.useProgram(progs.woodBake.program);
+    gl.bindVertexArray(emptyVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fbo);
+    gl.bindTexture(gl.TEXTURE_2D, woodTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    const an = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  }
   const rawSampler = gl.createSampler();
   gl.samplerParameteri(rawSampler, gl.TEXTURE_COMPARE_MODE, gl.NONE);
   gl.samplerParameteri(rawSampler, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -77,7 +97,8 @@ export async function createRenderer(canvas, { phone = false } = {}) {
     dofT = colourTarget(gl, Math.max(1, w >> 1), Math.max(1, h >> 1));
   }
 
-  function drawObjects(prog, objects, U, depthOnly) {
+  // part: which index range of each mesh to draw (-1: all)
+  function drawObjects(prog, objects, U, depthOnly, part = -1) {
     for (const ob of objects) {
       if (!ob.mesh || ob.hidden) continue;
       if (depthOnly && ob.noShadow) continue;
@@ -89,7 +110,11 @@ export async function createRenderer(canvas, { phone = false } = {}) {
       }
       setUniforms(gl, prog, U);
       gl.bindVertexArray(ob.mesh.vao);
-      gl.drawElements(gl.TRIANGLES, ob.mesh.count, gl.UNSIGNED_INT, 0);
+      if (part < 0) gl.drawElements(gl.TRIANGLES, ob.mesh.count, gl.UNSIGNED_INT, 0);
+      else {
+        const [first, n] = ob.mesh.ranges[part];
+        if (n) gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, first * 4);
+      }
     }
   }
 
@@ -116,17 +141,30 @@ export async function createRenderer(canvas, { phone = false } = {}) {
     gl.viewport(0, 0, w, h);
     gl.clearColor(0.02, 0.02, 0.02, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(progs.surf.program);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, keySh.depth);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, topSh.depth);
     // the same depth maps again on units 2 and 3, read through a sampler with no comparison
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, keySh.depth); gl.bindSampler(2, rawSampler);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, topSh.depth); gl.bindSampler(3, rawSampler);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, woodTex);
     const U = {
       uVP: M.multiply(cam.proj, cam.view), uEye: cam.eye, uKeyVP: keyVP, uTopVP: topVP,
-      uKeyShadow: 0, uTopShadow: 1, uKeyDepth: 2, uTopDepth: 3, uDebug: frame.debug || 0, uKeyTexel: [2 * SHADOW_HALF / keySh.size, 0], uTopTexel: [2 * SHADOW_HALF / topSh.size, 0],
+      uKeyShadow: 0, uTopShadow: 1, uKeyDepth: 2, uTopDepth: 3, uWood: 4, uDebug: frame.debug || 0, uKeyTexel: [2 * SHADOW_HALF / keySh.size, 0], uTopTexel: [2 * SHADOW_HALF / topSh.size, 0],
     };
-    drawObjects(progs.surf, frame.objects, U, false);
+    // one program per material and part, nearest things first so hidden pixels are skipped
+    const bowls = frame.objects.filter((ob) => !ob.mat && !ob.far && !ob.forceGold);
+    const passes = [
+      [progs.glaze, bowls, 0], [progs.gold, bowls, 2], [progs.broken, bowls, 1],
+      [progs.gold, frame.objects.filter((ob) => ob.forceGold), -1],
+      [progs.far, frame.objects.filter((ob) => ob.far), 0], [progs.goldFar, frame.objects.filter((ob) => ob.far), 2],
+      [progs.wood, frame.objects.filter((ob) => ob.mat === 1 || ob.mat === 3), -1],
+      [progs.paper, frame.objects.filter((ob) => ob.mat === 2), -1],
+    ];
+    for (const [prog, list, part] of passes) {
+      if (!list.length) continue;
+      gl.useProgram(prog.program);
+      drawObjects(prog, list, U, false, part);
+    }
     gl.bindSampler(2, null); gl.bindSampler(3, null);
     scene.resolve();
     gl.disable(gl.DEPTH_TEST);
@@ -163,5 +201,5 @@ export async function createRenderer(canvas, { phone = false } = {}) {
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   }
 
-  return { gl, draw, finish, upload: (v, i) => uploadMesh(gl, v, i) };
+  return { gl, draw, finish, upload: (v, i, r) => uploadMesh(gl, v, i, r) };
 }

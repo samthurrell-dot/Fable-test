@@ -20,3 +20,25 @@ First pictures, and what was wrong:
 - Shadows were hard-edged: now soft shadows that widen with the distance from the caster (blocker search,
   then a filter sized from it), from both the key softbox and the top strip.
 - The crackle shimmered like canvas: bigger cells and a line width that follows the pixel size.
+
+## Round 1: speed, phone framing, focus
+Weakest three:
+1. **Far too slow.** 1920x1080 needed about 105 ms a frame on this PC (Intel UHD 615), 195 ms at the
+   worst moment. Measured part by part (a test hook draws with only some objects):
+   - one shader for every material: the Windows shader compiler flattens branches, so every pixel paid for
+     glaze, gold, clay and wood. Now one program per material and per part of the bowl (glaze and clay,
+     broken faces, gold), the mesh's indices sorted into those three ranges;
+   - texture reads in loops used implicit level of detail inside branches (the compiler unrolls and
+     flattens those): now textureLod; the crackle's fwidth is taken before any branch;
+   - vertices: neighbouring cells of a shard now share vertices (a quarter of the count);
+   - the walnut grain is baked once into a mipmapped texture (it never changes);
+   - when nothing on screen changes, the page draws one full-size still and then stops drawing;
+   - the bench bowls (always out of focus) use a cheap glaze without crackle or specks, and soft gold;
+   - physics: 180 Hz, 3 passes, sphere offsets turned once per substep, not once per pair (19 ms → 9 ms).
+   Live frames now about 30 ms at 1920x1080 on this PC with the resolution at 0.4; the Catmull-Rom
+   upscale in the last pass keeps edges clean. A recent laptop GPU should hold 60 fps at full size.
+2. **On a phone held upright the bowl did not fit** (the camera framed by height): the camera now steps
+   back until 25 cm across fits, and looks down a little more; the board is deeper so it fills the lower half.
+3. **Near pieces blurred while the pieces lay about**: the camera now stops down while there are pieces,
+   focusing between the nearest and farthest (blur at either end about 2.5 px), but never so far that the
+   bench at the back turns sharp. Bright gold specks no longer bloom into blocks in the blur.

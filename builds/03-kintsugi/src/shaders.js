@@ -102,7 +102,20 @@ void main() {
   gl_Position = uVP * w;
 }`;
 
-export const SURF_FS = /* glsl */ `#version 300 es
+// One program per material (MAT 0 bowl, 1 wood, 2 paper): the Windows shader compiler flattens
+// branches, so one shader for all would make every pixel pay for every material.
+// quality knobs (lower on phones; ?q=low to try): shadow filter taps, blocker search taps, crackle
+export const QUALITY = { high: { shTaps: 16, shSearch: 10, crackle: 1 }, low: { shTaps: 8, shSearch: 6, crackle: 1 }, test: {} };
+const qFlag = new URLSearchParams(location.search).get('q');
+const Q = { ...QUALITY.high, ...(qFlag === 'low' || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700) ? QUALITY.low : {}),
+  ...(qFlag === 'nosh' ? { shTaps: 0 } : {}), ...(qFlag === 'nocrk' ? { crackle: 0 } : {}) };
+const surfFS = (mat, part = 0, far = 0) => /* glsl */ `#version 300 es
+#define MAT ${mat}
+#define PART ${part}
+#define FAR ${far}
+#define SH_TAPS ${Q.shTaps}
+#define SH_SEARCH ${Q.shSearch}
+#define CRACKLE ${far ? 0 : Q.crackle}
 ${COMMON}
 ${STUDIO}
 in vec3 vW, vN, vB, vBN;
@@ -116,6 +129,8 @@ uniform float uFlow;              // how far the gold has flowed (0..1); 2 = all
 uniform float uFillShow;          // gold fills of this mend (0..1)
 uniform float uForceGold;         // draw this piece all in gold (a lost chip being filled)
 uniform float uCrack;             // crack lines shown up to this time (-1: none)
+uniform sampler2D uWood;          // baked walnut: albedo, pores
+const vec2 WOOD_MIN = vec2(-0.44, -0.68), WOOD_SIZE = vec2(0.88, 0.92);
 uniform int uDebug;               // 0 normal; 1 normal; 2 albedo-ish; 3 shadows
 uniform float uSeed;              // the bowl's own seed: specks and crackle differ per bowl
 uniform sampler2DShadow uKeyShadow, uTopShadow;
@@ -131,15 +146,18 @@ const float SH_RANGE = 1.2;
 float shadowSoft(sampler2DShadow s, sampler2D raw, vec4 lp, float texelM, float size, float minTex) {
   vec3 p = lp.xyz / lp.w * 0.5 + 0.5;
   if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return 1.0;
+#if SH_TAPS == 0
+  return 1.0;
+#endif
   vec2 texel = vec2(1.0 / float(textureSize(raw, 0).x));
   float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   float zr = p.z - 0.0006;
   // blocker search over a fixed area
   float bsum = 0.0, bn = 0.0;
   float searchTex = 0.03 / texelM;
-  for (int i = 0; i < 10; i++) {
-    float a = (float(i) + ign) * 2.39996, r = sqrt((float(i) + 0.5) / 10.0) * searchTex;
-    float d = texture(raw, p.xy + vec2(cos(a), sin(a)) * r * texel).r;
+  for (int i = 0; i < SH_SEARCH; i++) {
+    float a = (float(i) + ign) * 2.39996, r = sqrt((float(i) + 0.5) / float(SH_SEARCH)) * searchTex;
+    float d = textureLod(raw, p.xy + vec2(cos(a), sin(a)) * r * texel, 0.0).r;
     if (d < zr) { bsum += d; bn += 1.0; }
   }
   if (bn < 0.5) return 1.0;
@@ -147,11 +165,11 @@ float shadowSoft(sampler2DShadow s, sampler2D raw, vec4 lp, float texelM, float 
   float radTex = max(minTex, gap * size / texelM);
   radTex = min(radTex, 60.0);
   float sum = 0.0;
-  for (int i = 0; i < 16; i++) {
-    float a = (float(i) + ign) * 2.39996 + ign * 6.2832, r = sqrt((float(i) + 0.5) / 16.0) * radTex;
-    sum += texture(s, vec3(p.xy + vec2(cos(a), sin(a)) * r * texel, zr));
+  for (int i = 0; i < SH_TAPS; i++) {
+    float a = (float(i) + ign) * 2.39996 + ign * 6.2832, r = sqrt((float(i) + 0.5) / float(SH_TAPS)) * radTex;
+    sum += textureLod(s, vec3(p.xy + vec2(cos(a), sin(a)) * r * texel, zr), 0.0);
   }
-  return sum / 16.0;
+  return sum / float(SH_TAPS);
 }
 
 // ---- the glaze: celadon over a grey stoneware body
@@ -176,14 +194,20 @@ void main() {
   float shKey = shadowSoft(uKeyShadow, uKeyDepth, vKeyP, uKeyTexel.x, 0.55, 1.2);
   float shTop = shadowSoft(uTopShadow, uTopDepth, vTopP, uTopTexel.x, 0.7, 2.0);
   vec3 col;
+#if MAT == 0
+  // derivatives first, outside any branch (needed for the crackle's line width)
+  vec3 crackP = vB * 190.0 + uSeed;
+  float crackW = length(fwidth(crackP)) * 0.6;
+#endif
 
-  if (uMat == 1 || uMat == 3) {
-    // the board: dark oiled walnut, grain along x, a soft oil sheen
-    vec3 p = vW * vec3(6.0, 40.0, 40.0);
-    float warp = fbm(vW * vec3(4.0, 30.0, 30.0));
-    float rings = sin((vW.z * 260.0 + warp * 9.0 + fbm(vW * vec3(2.0, 3.0, 12.0)) * 6.0)) * 0.5 + 0.5;
-    float pores = smoothstep(0.72, 0.95, vnoise(vec3(vW.x * 300.0, vW.y * 60.0, vW.z * 2400.0)));
-    vec3 alb = mix(vec3(0.034, 0.02, 0.013), vec3(0.075, 0.045, 0.027), rings * 0.6 + warp * 0.4);
+#if MAT == 1
+  {
+    // the board: dark oiled walnut, grain along x, a soft oil sheen. The grain is baked into a
+    // texture once (WOOD_BAKE_FS); sides read it shifted by height so the grain wraps the edge.
+    vec2 wuv = (vW.xz + n.xz * vW.y - WOOD_MIN) / WOOD_SIZE;
+    vec4 wt = texture(uWood, wuv);
+    vec3 alb = wt.rgb;
+    float pores = wt.a;
     if (uMat == 3) alb *= 1.25;
     alb *= 1.0 - 0.25 * pores;
     float ao = mix(0.55, 1.0, shTop);
@@ -192,37 +216,48 @@ void main() {
     float nv = max(dot(n, v), 0.0);
     vec3 spec = studio(r, 0.32) * fresnel(vec3(0.035), nv) * mix(0.3, 1.0, shKey * 0.5 + shTop * 0.5) * (1.0 - 0.5 * pores);
     col = diff + spec;
-  } else if (uMat == 2) {
+  }
+#elif MAT == 2
+  {
     // the backdrop: grey paper, darker away from the lights
     float fall = smoothstep(1.6, 0.2, length(vW.xz - vec2(-0.15, 0.1)));
     float hgt = smoothstep(0.05, 0.9, vW.y);
     col = vec3(0.05, 0.05, 0.049) * (0.25 + 0.75 * fall) * (1.0 - 0.6 * hgt) * (studioDiffuse(n, 1.0, 1.0) * 0.5 + 0.1);
-  } else {
+  }
+#else
+  {
     float kind = vTVKF.z, th = vTVKF.x, vv = vTVKF.y, fill = vTVKF.w;
-    bool isGold = kind > 3.5 || fill > 0.5 || uForceGold > 0.5;
-    // the gold flows in from the place struck: a bead shows once the flow has reached it
-    if (kind > 3.5) {
+    vec3 bp = vB;                       // place on the bowl (patterns move with the shard)
+    vec3 tTheta = normalize(vec3(-sin(th), 0.0, cos(th)));
+    vec3 tV = normalize(cross(vBN, tTheta));
+    float rr = length(bp.xz);
+#if PART == 2
+    // ---- gold: seam beads, filled chips, a lost chip being filled
+    if (kind > 3.5 && uForceGold < 0.5) {
       // while the bowl cracks, the new seams show as dark hairlines running out from the hit
       if (uCrack >= 0.0 && vGold.x >= 0.0) {
         if (vGold.x > uCrack || abs(vGold.z) > 0.45) discard;
         o = vec4(vec3(0.012, 0.009, 0.007), 1.0);
         return;
       }
+      // the gold flows in from the place struck: a bead shows once the flow has reached it
       if (vGold.x > uFlow) discard;
     }
     // a lost chip being filled: the gold grows in from the edges of the gap
     if (uForceGold > 0.5 && vnoise(vB * 700.0) * 0.8 + 0.1 > uFillShow) discard;
-    vec3 bp = vB;                       // place on the bowl (patterns move with the shard)
-    vec3 tTheta = normalize(vec3(-sin(th), 0.0, cos(th)));
-    vec3 tV = normalize(cross(vBN, tTheta));
-    float rr = length(bp.xz);
-    if (isGold) {
+    {
       // gold lacquer: soft hammered surface, warm metal; still wet just behind the flowing edge
       float wet = kind > 3.5 ? smoothstep(0.08, 0.0, uFlow - vGold.x) * step(vGold.x, 1.5) * step(0.0, vGold.x) : 0.0;
       vec3 hp = bp * 2600.0 + uSeed;
       vec3 g = vec3(vnoise(hp), vnoise(hp + 5.1), vnoise(hp + 9.7)) - 0.5;
+#if FAR
+      // far away and out of focus: no hammering, a softer sheen (bright specks would bloom into blocks)
+      vec3 nb = n;
+      float rough = 0.6;
+#else
       vec3 nb = normalize(n + mat3(uModel) * g * (0.22 - 0.16 * wet));
       float rough = mix(0.36, 0.12, wet);
+#endif
       vec3 r = reflect(-v, nb);
       float nv = max(dot(nb, v), 1e-3);
       vec3 F = fresnel(GOLD * (0.85 + 0.15 * vnoise(bp * 900.0)), nv);
@@ -236,13 +271,25 @@ void main() {
       // the lacquer under the gold shows dark at the very edge of a bead
       if (kind > 3.5) col *= mix(0.55, 1.0, smoothstep(1.0, 0.55, abs(vGold.z)));
       col += GOLD * 0.03 * wet;
-    } else if (kind > 1.5 && kind < 2.5) {
+#if FAR
+      col = min(col, vec3(1.2));
+#endif
+    }
+#elif PART == 1
+    {
       // a broken face: bare stoneware, rough, with grog specks
       float sp = step(0.93, hash13(floor(bp * 4200.0)));
       vec3 alb = mix(vec3(0.53, 0.46, 0.37), vec3(0.45, 0.38, 0.3), vnoise(bp * 900.0));
       alb = mix(alb, vec3(0.32, 0.25, 0.2), sp * 0.6);
-      col = alb * studioDiffuse(n, shKey, shTop);
-    } else {
+      // the face is flat per grid step, but a real fracture is grainy and wanders: a strong grain
+      // bump hides the steps, and the light wraps a little as it does into a porous body
+      vec3 gp = bp * 1400.0;
+      vec3 gr = vec3(vnoise(gp), vnoise(gp + 7.3), vnoise(gp + 3.1)) - 0.5;
+      vec3 nb = normalize(n + mat3(uModel) * gr * 0.7);
+      col = alb * (0.75 * studioDiffuse(nb, shKey, shTop) + 0.25 * studioDiffuse(n, shKey, shTop) + 0.04);
+    }
+#else
+    {
       bool inner = kind > 0.5 && kind < 1.5, rim = kind > 2.5;
       bool glazed = inner || rim || vv > glazeLine(th);
       if (!glazed) {
@@ -279,12 +326,16 @@ void main() {
         vec3 nb = normalize(n + mat3(uModel) * bumpB);
         // crackle: a fine net of lines in the glaze, faintly stained
         // line width follows the pixel size, so the net fades out instead of shimmering when small
-        vec3 cp = bp * 190.0 + uSeed;
-        float ce = cellEdge(cp);
-        float fw = length(fwidth(cp)) * 0.6;
+#if CRACKLE
+        float ce = cellEdge(crackP);
+#else
+        float ce = 1.0;
+#endif
+        float fw = crackW;
         float crack = smoothstep(0.03 + fw, 0.0, ce) * 0.6 * smoothstep(0.35, 0.08, fw);
         alb *= 1.0 - crack * 0.22;
         alb = mix(alb, vec3(0.42, 0.38, 0.3), crack * 0.12);
+#if !FAR
         // iron specks: a few dark spots that bled a little into the glaze
         vec3 sc = floor(bp * 160.0);
         float sh = hash13(sc + uSeed);
@@ -294,6 +345,7 @@ void main() {
           alb = mix(alb, vec3(0.22, 0.13, 0.08), smoothstep(0.0011, 0.0003, d) * 0.9);
           alb = mix(alb, vec3(0.5, 0.42, 0.3), smoothstep(0.0024, 0.0011, d) * 0.3);
         }
+#endif
         // the body under the glaze takes light in and gives it back softly (wrap), the glaze
         // layer over it is clear and reflects the studio
         vec3 lk = normalize(KEY_D);
@@ -313,11 +365,36 @@ void main() {
         col = base * (1.0 - coatF) + refl * coatF;
       }
     }
+#endif
   }
+#endif
   if (uDebug == 1) col = n * 0.5 + 0.5;
   if (uDebug == 3) col = vec3(shKey, shTop, 0.0);
   if (uDebug == 4) col = vTVKF.xyz * vec3(0.16, 1.0, 0.25);
   o = vec4(col, 1.0);
+}`;
+
+// bowl parts: 0 glaze and bare clay, 1 broken faces, 2 gold; far: the bench bowls, out of focus
+export const SURF_FS = { glaze: surfFS(0, 0), broken: surfFS(0, 1), gold: surfFS(0, 2), far: surfFS(0, 0, 1), goldFar: surfFS(0, 2, 1), wood: surfFS(1), paper: surfFS(2) };
+
+// the walnut, baked once: x and z of the board and bench top, albedo in rgb and pores in a
+export const WOOD_BAKE_FS = /* glsl */ `#version 300 es
+${COMMON}
+in vec2 vUV;
+out vec4 o;
+void main() {
+  vec2 xz = vec2(-0.44, -0.68) + vUV * vec2(0.88, 0.92);
+  vec3 w = vec3(xz.x, 0.0, xz.y);
+  float warp = fbm(w * vec3(4.0, 30.0, 30.0));
+  // growth rings, wandering slowly, cut lengthways so they run along the board as stripes
+  float rings = sin(w.z * 260.0 + warp * 9.0 + fbm(w * vec3(2.0, 3.0, 12.0)) * 6.0) * 0.5 + 0.5;
+  rings = pow(rings, 1.6);
+  // pores: short dark dashes along the grain
+  float pores = smoothstep(0.7, 0.95, vnoise(vec3(w.x * 300.0, 0.0, w.z * 2400.0)));
+  // medullary flecks and a slow colour drift along the length of the board
+  float drift = fbm(vec3(w.x * 3.0, 0.0, w.z * 8.0));
+  vec3 alb = mix(vec3(0.03, 0.018, 0.012), vec3(0.078, 0.047, 0.028), rings * 0.55 + warp * 0.3 + drift * 0.25);
+  o = vec4(alb, pores);
 }`;
 
 // depth only, for the shadow maps
@@ -360,16 +437,14 @@ void main() {
   float r0 = abs(c0.a);
   vec3 acc = vec3(0.0); float wsum = 0.0;
   float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  for (int i = 0; i < 36; i++) {
-    float t = (float(i) + ign) / 36.0;
+  for (int i = 0; i < 28; i++) {
+    float t = (float(i) + ign) / 28.0;
     float r = sqrt(t) * uMaxCoc;
     float a = float(i) * 2.39996323 + ign * 6.2832;
-    vec4 s = texture(uSrc, vUV + vec2(cos(a), sin(a)) * r * uPx);
+    vec4 s = textureLod(uSrc, vUV + vec2(cos(a), sin(a)) * r * uPx, 0.0);
     float rs = abs(s.a);
     float reach = s.a < 0.0 ? rs : min(rs, r0 * 1.2 + 0.5);
     float w = smoothstep(r - 1.0, r + 0.5, reach);
-    float lum = dot(s.rgb, vec3(0.3, 0.6, 0.1));
-    w *= 1.0 + smoothstep(1.0, 5.0, lum) * 2.0;
     acc += s.rgb * w; wsum += w;
   }
   o = vec4(wsum > 0.0 ? acc / wsum : c0.rgb, c0.a);
@@ -380,12 +455,30 @@ in vec2 vUV;
 uniform sampler2D uSharp, uBlur;
 uniform float uExposure, uTime;
 out vec4 o;
+vec4 sampleCatmull(sampler2D t, vec2 uv) {
+  vec2 size = vec2(textureSize(t, 0));
+  vec2 sp = uv * size, tp = floor(sp - 0.5) + 0.5, f = sp - tp;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w12 = w1 + w2, o12 = w2 / w12;
+  vec2 t0 = (tp - 1.0) / size, t3 = (tp + 2.0) / size, t12 = (tp + o12) / size;
+  vec4 r = vec4(0.0);
+  r += textureLod(t, vec2(t12.x, t0.y), 0.0) * w12.x * w0.y;
+  r += textureLod(t, vec2(t0.x, t12.y), 0.0) * w0.x * w12.y;
+  r += textureLod(t, vec2(t12.x, t12.y), 0.0) * w12.x * w12.y;
+  r += textureLod(t, vec2(t3.x, t12.y), 0.0) * w3.x * w12.y;
+  r += textureLod(t, vec2(t12.x, t3.y), 0.0) * w12.x * w3.y;
+  float wsum = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+  return max(r / wsum, vec4(0.0, 0.0, 0.0, -1e9));
+}
 vec3 aces(vec3 x) { const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14; return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0); }
 float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void main() {
   vec2 c = vUV - 0.5;
   // sharp picture and lens blur, mixed by how far out of focus each pixel is
-  vec4 sh = texture(uSharp, vUV);
+  // the sharp picture is smaller than the screen when the GPU is slow: a Catmull-Rom filter
+  // (nine taps, folded into five bilinear reads) scales it up without the blur of bilinear
+  vec4 sh = sampleCatmull(uSharp, vUV);
   vec2 bt = 1.0 / vec2(textureSize(uBlur, 0));
   vec4 b = 0.25 * (texture(uBlur, vUV + bt * vec2(0.7, 0.7)) + texture(uBlur, vUV + bt * vec2(-0.7, 0.7)) + texture(uBlur, vUV + bt * vec2(0.7, -0.7)) + texture(uBlur, vUV - bt * 0.7));
   float coc = max(abs(sh.a), b.a < 0.0 ? abs(b.a) : 0.0);

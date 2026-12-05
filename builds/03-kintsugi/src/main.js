@@ -17,7 +17,9 @@ const SEED = parseInt(q.get('seed') || '7', 10);
 const DEBUG = parseInt(q.get('dbg') || '0', 10);
 const DPR = Math.min(2, window.devicePixelRatio || 1);
 const SCALE = { start: PHONE ? 0.6 : 0.8, min: 0.4, max: 1 };   // internal resolution, share of the screen's
-const IDLE_MACRO = 1.8;      // seconds of rest after a mend before the macro move starts
+const STILL_SCALE = PHONE ? 0.8 : 1;   // when nothing moves, one picture at this scale, then no more drawing
+const IDLE_MACRO = 1.8;
+const FIT_WIDTH = 0.25;       // metres across that must be in view at the bowl (portrait screens step back)      // seconds of rest after a mend before the macro move starts
 
 // camera views: azimuth (0 = from the front), elevation, distance, target height, field of view
 const VIEWS = {
@@ -75,7 +77,7 @@ let shelfJob = shelfMaker();
 const cache = { version: -1, whole: null, shards: [], shelf: new Map() };
 function wholeMesh(bowl) {
   const [m] = B.shardMeshes(bowl, null);
-  return { mesh: R.upload(m.v, m.idx), centre: m.centre };
+  return { mesh: R.upload(m.v, m.idx, m.ranges), centre: m.centre };
 }
 function syncMeshes() {
   if (cache.version !== st.version) {
@@ -83,7 +85,7 @@ function syncMeshes() {
     for (const s of cache.shards) s.mesh.dispose();
     cache.shards = [];
     if (cache.whole) { cache.whole.mesh.dispose(); cache.whole = null; }
-    if (st.meshes) cache.shards = st.meshes.map((m) => ({ mesh: R.upload(m.v, m.idx), centre: m.centre }));
+    if (st.meshes) cache.shards = st.meshes.map((m) => ({ mesh: R.upload(m.v, m.idx, m.ranges), centre: m.centre }));
     else cache.whole = wholeMesh(st.bowl);
   }
   // bowls on the bench
@@ -110,6 +112,9 @@ function goldSpot(bowl) {
   return best;
 }
 
+const NEAR_BLUR = 2.5;       // blur (px at 1080) allowed on the nearest and farthest piece when stopped down
+const LENS_MIN_AP = 5;       // never stop down so far that the bench at the back is sharp
+const lens = { focus: 0.43, ap: 15 };
 function cameraNow(dt) {
   // macro: after a mend, with nobody touching, the camera drifts in close over the gold
   const wantMacro = VIEW === 'macro' || (st.phase === 'rest' && st.bowl.gen > 0 && clock - lastMend > IDLE_MACRO && clock - lastInput > 4);
@@ -117,13 +122,33 @@ function cameraNow(dt) {
   if (macroPick !== st.version) { macroPick = st.version; const g = goldSpot(st.bowl); if (g) macroTarget = [g[0], g[1] - 0.004, g[2]]; }
   const e = macro * macro * (3 - 2 * macro);
   const mAz = Math.atan2(macroTarget[0], macroTarget[2]) + 0.25 * Math.sin(clock * 0.11);
+  // a tall screen (a phone held upright) sees less across: step back so the bowl still fits
+  const aspect = canvas.width / Math.max(1, canvas.height);
+  const fit = Math.max(1, (FIT_WIDTH / 2) / (Math.tan(cam.fov * Math.PI / 360) * aspect) / VIEWS.front.dist);
   const az = user.az + (mAz - user.az) * e;
-  const el = user.el + (0.42 - user.el) * e;
-  const dist = user.dist + (0.15 - user.dist) * e;
+  const el = Math.min(1.2, user.el + 0.1 * (fit - 1)) + (0.42 - user.el) * e;   // upright screens look down a little more
+  const dist = user.dist * fit + (0.15 * Math.sqrt(fit) - user.dist * fit) * e;
   const tgt = [macroTarget[0] * e, cam.ty + (macroTarget[1] - cam.ty) * e, macroTarget[2] * e];
   const eye = [tgt[0] + dist * Math.sin(az) * Math.cos(el), tgt[1] + dist * Math.sin(el), tgt[2] + dist * Math.cos(az) * Math.cos(el)];
   const fov = (cam.fov + (20 - cam.fov) * e) * Math.PI / 180;
-  return { eye, tgt, fov, az, focus: dist, aperture: 9 + 10 * e };
+  // while the pieces lie about, the photographer stops down: focus between the nearest and the
+  // farthest piece, with an aperture that keeps both nearly sharp
+  let focus = dist, aperture = 15 + 8 * e;
+  if (st.poses && st.meshes) {
+    let near = 1e9, far = 0;
+    for (let i = 0; i < st.meshes.length; i++) {
+      if (st.lost.has(i)) continue;
+      const d = Math.hypot(st.poses[i * 7] - eye[0], st.poses[i * 7 + 1] - eye[1], st.poses[i * 7 + 2] - eye[2]);
+      near = Math.min(near, d - 0.02); far = Math.max(far, d + 0.02);
+    }
+    if (far > near) {
+      const fz = 2 * near * far / (near + far);
+      const ap = Math.max(LENS_MIN_AP, Math.min(aperture, NEAR_BLUR / Math.max(1e-3, fz / near - 1)));
+      lens.focus += (fz - lens.focus) * Math.min(1, dt * 4); lens.ap += (ap - lens.ap) * Math.min(1, dt * 4);
+    }
+  } else { lens.focus += (focus - lens.focus) * Math.min(1, dt * 3); lens.ap += (aperture - lens.ap) * Math.min(1, dt * 3); }
+  if (!dt) { lens.focus = lens.focus || focus; }
+  return { eye, tgt, fov, az, focus: lens.focus, aperture: lens.ap };
 }
 
 // ---- picking: the bowl node under the pointer, from the grid nodes projected to the screen
@@ -212,7 +237,7 @@ function sizeCanvas() {
 }
 
 // ---- the frame
-let lastCam = null, last = performance.now(), acc = 0, shadowVersion = -1, frameMs = 16, frames = 0;
+let lastSig = '', lastKind = 'live', updMs = 0, lastCam = null, last = performance.now(), acc = 0, shadowVersion = -1, frameMs = 16, frames = 0;
 function buildFrame(dt) {
   syncMeshes();
   const c = cameraNow(dt);
@@ -230,7 +255,7 @@ function buildFrame(dt) {
     const p = [x, BENCH.top + cycle.LIFT, BENCH.z];
     // centre is in the bowl's own frame: model = place * rotate * (shift by centre)
     const m = M.multiply(quat.toMat(rot, p), M.multiply(translate(e.centre), M.identity()));
-    objects.push({ mesh: e.mesh, model: m, centre: e.centre, mat: 0, seed: bowl.seed, noShadow: true });
+    objects.push({ mesh: e.mesh, model: m, centre: e.centre, mat: 0, far: true, seed: bowl.seed, noShadow: true });
   });
   if (cache.whole) {
     objects.push({ mesh: cache.whole.mesh, model: translate([cache.whole.centre[0], cache.whole.centre[1] + cycle.LIFT, cache.whole.centre[2]]), centre: cache.whole.centre, mat: 0, seed: st.bowl.seed, flow: 2 });
@@ -247,6 +272,11 @@ function buildFrame(dt) {
   hud.step.textContent = STEP_LABEL[st.phase] || 'Break';
   return { w, h, cam: { view, proj, eye: c.eye, near: 0.02, far: 4.0, focus: c.focus, aperture: c.aperture }, objects, shadowsDirty: dirty, time: clock, debug: DEBUG };
 }
+function signature() {
+  const r = (a) => a.map((x) => x.toFixed(5)).join(',');
+  const live = ['crack', 'fall', 'gather', 'mend'].includes(st.phase) || st.pending;
+  return [r(lastCam.eye), r(lastCam.tgt), lastCam.fov.toFixed(5), st.version, st.phase, live ? clock : 0, st.retired.length, cache.shelf.size, canvas.width, canvas.height, macro > 0.001 && macro < 0.999 ? clock : 0].join('|');
+}
 function translate(p) { const m = M.identity(); m[12] = p[0]; m[13] = p[1]; m[14] = p[2]; return m; }
 
 const STEP = 1 / 60;
@@ -255,11 +285,14 @@ function tick(now) {
   sizeCanvas();
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  frameMs = frameMs * 0.9 + dt * 1000 * 0.1;
+  // frame time, only between two ordinary frames (a still or a skipped frame says nothing)
+  if (lastKind === 'live') frameMs = frameMs * 0.9 + dt * 1000 * 0.1;
   if (FIXED_T === null) {
     acc += dt;
     let n = 0;
+    const u0 = performance.now();
     while (acc >= STEP && n++ < 4) { clock += STEP; cycle.update(STEP, { idle: clock - lastInput > 3.5 && !drag, viewAz: lastCam ? lastCam.az : 0 }); acc -= STEP; }
+    updMs = updMs * 0.9 + (performance.now() - u0) * 0.1;
     if (acc > STEP) acc = 0;
     // background work: one step of making the bench bowls per frame
     if (shelfJob && clock > 0.6 && !st.moving) { if (shelfJob.next().done) shelfJob = null; }
@@ -269,7 +302,13 @@ function tick(now) {
       else if (frameMs < 14 && scale < SCALE.max) { scale = Math.min(SCALE.max, scale * 1.06); frames = 0; }
     }
   }
-  R.draw(buildFrame(dt));
+  // what does not move is not drawn again: when the picture would be the same as the last one,
+  // draw it once more at full size (a sharp still) and then nothing until something changes
+  const f = buildFrame(dt);
+  const sg = signature();
+  if (sg !== lastSig) { R.draw(f); lastSig = sg; lastKind = 'live'; }
+  else if (lastKind === 'live') { const keep = scale; scale = STILL_SCALE; R.draw(buildFrame(0)); scale = keep; lastKind = 'still'; }
+  else lastKind = 'skip';
   if (hud.load) { hud.load.remove(); hud.load = null; document.body.classList.add('ready'); }
 }
 
@@ -284,4 +323,14 @@ if (FIXED_T !== null) {
 requestAnimationFrame(tick);
 
 // test handles
-window.__k = { cycle, st, B, user, get scale() { return scale; }, set scale(v) { scale = v; }, get frameMs() { return frameMs; }, get cam() { return lastCam; }, pick, R, VIEWS };
+// draw the current frame n times at a given scale and time it (GPU included)
+window.__bench = async (s, n = 8) => {
+  const keep = scale; scale = s;
+  const f = buildFrame(0); f.shadowsDirty = true;
+  R.draw(f); R.finish();
+  const t0 = performance.now();
+  for (let i = 0; i < n; i++) { R.draw(f); R.finish(); await new Promise((r) => setTimeout(r, 0)); }
+  scale = keep;
+  return +((performance.now() - t0) / n).toFixed(1);
+};
+window.__k = { build: () => buildFrame(0), get updMs() { return updMs; }, cycle, st, B, user, get scale() { return scale; }, set scale(v) { scale = v; }, get frameMs() { return frameMs; }, get cam() { return lastCam; }, pick, R, VIEWS };
