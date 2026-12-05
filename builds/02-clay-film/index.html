@@ -46,8 +46,8 @@
   #now { font: 12px ui-monospace, Consolas, monospace; color: #e8b46a; }
   #codebtn { margin-left: auto; font: 13px Georgia, serif; color: var(--soft); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; min-height: 32px; cursor: pointer; }
   #codewrap { flex: 1; overflow: auto; padding: 10px 0 40vh; }
-  #code { margin: 0; font: 11.5px/1.55 ui-monospace, Consolas, 'Courier New', monospace; color: rgba(236, 228, 214, 0.6); white-space: pre; }
-  .ln { padding: 0 16px; transition: background 0.3s, color 0.3s; }
+  #code { margin: 0; font: 11.5px/1.55 ui-monospace, Consolas, 'Courier New', monospace; color: rgba(236, 228, 214, 0.6); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ln { padding: 0 16px 0 calc(16px + 4ch); text-indent: -4ch; transition: background 0.3s, color 0.3s; }
   .ln.on { background: rgba(232, 180, 106, 0.11); color: rgba(250, 242, 228, 0.96); box-shadow: inset 2px 0 0 #e8b46a; }
   .k { color: #c99e6e; } .s { color: #a6c48c; } .n { color: #d8a0a0; } .c { color: rgba(220, 210, 190, 0.42); font-style: italic; }
   .ln.on .c { color: rgba(240, 225, 200, 0.75); }

@@ -677,7 +677,7 @@ void main() {
     float cs = coc(s.a);
     // behind us and sharper than us: it cannot spill onto us
     float spill = s.a > c0.a ? min(cs, r0) : cs;
-    float w = clamp((spill - r) * 6.0 + 1.0, 0.0, 1.0);
+    float w = clamp((spill - r) * 12.0 + 0.5, 0.0, 1.0);   // (a sharp object does not smear onto what is behind it)
     acc += s.rgb * w; wsum += w;
   }
   o = vec4(acc / wsum, r0);
@@ -713,5 +713,28 @@ export const BLIT_FS = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vUV;
 uniform sampler2D uSrc;
+uniform float uSharpen;
 out vec4 o;
-void main() { o = texture(uSrc, vUV); }`;
+// The clay is one ray per pixel, so its edges step. As the picture is enlarged to the screen,
+// a small edge smoother (in the manner of FXAA) blends along each edge it finds, then a light
+// sharpen in flat areas keeps the clay's surface detail crisp.
+float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+void main() {
+  vec2 t = 1.0 / vec2(textureSize(uSrc, 0));
+  vec3 c = texture(uSrc, vUV).rgb;
+  vec3 nw = texture(uSrc, vUV + t * vec2(-1.0, 1.0)).rgb, ne = texture(uSrc, vUV + t * vec2(1.0, 1.0)).rgb;
+  vec3 sw = texture(uSrc, vUV + t * vec2(-1.0, -1.0)).rgb, se = texture(uSrc, vUV + t * vec2(1.0, -1.0)).rgb;
+  float lc = lum(c), lnw = lum(nw), lne = lum(ne), lsw = lum(sw), lse = lum(se);
+  float lmin = min(lc, min(min(lnw, lne), min(lsw, lse))), lmax = max(lc, max(max(lnw, lne), max(lsw, lse)));
+  vec2 dir = vec2(-((lnw + lne) - (lsw + lse)), (lnw + lsw) - (lne + lse));
+  float red = max((lnw + lne + lsw + lse) * 0.03125, 1.0 / 128.0);
+  dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + red), -6.0, 6.0) * t;
+  vec3 a = 0.5 * (texture(uSrc, vUV + dir * (1.0 / 3.0 - 0.5)).rgb + texture(uSrc, vUV + dir * (2.0 / 3.0 - 0.5)).rgb);
+  vec3 bb = a * 0.5 + 0.25 * (texture(uSrc, vUV - dir * 0.5).rgb + texture(uSrc, vUV + dir * 0.5).rgb);
+  float lb = lum(bb);
+  vec3 aa = (lb < lmin || lb > lmax) ? a : bb;
+  float edge = smoothstep(0.04, 0.12, lmax - lmin);
+  vec3 sharp = c + uSharpen * (4.0 * c - nw - ne - sw - se) * 0.5;
+  vec3 cmin = min(c, min(min(nw, ne), min(sw, se))), cmax = max(c, max(max(nw, ne), max(sw, se)));
+  o = vec4(mix(clamp(sharp, cmin, cmax), aa, edge), 1.0);
+}`;

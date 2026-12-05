@@ -52,7 +52,7 @@ addEventListener('resize', layout);
 let codeLines = [], shotLines = {};
 async function loadScript() {
   const src = await (await fetch('src/film.js')).text();
-  codeLines = src.split('\n');
+  codeLines = src.split(/\r?\n/);   // (the file may have Windows line ends)
   const pre = $('code');
   pre.innerHTML = '';
   let current = null;
@@ -81,10 +81,10 @@ let markedShot = null;
 function markShot(name, n) {
   $('now').textContent = `${name} · picture ${n + 1} of ${PICTURES}`;
   if (name === markedShot) return;
+  const lines = shotLines[name];
+  if (!lines || !lines.length) return;        // the script has not loaded yet: try again next picture
   if (markedShot && shotLines[markedShot]) shotLines[markedShot].forEach((d) => d.classList.remove('on'));
   markedShot = name;
-  const lines = shotLines[name];
-  if (!lines || !lines.length) return;
   lines.forEach((d) => d.classList.add('on'));
   if (!document.body.classList.contains('nocode')) {
     const pane = $('codewrap');
@@ -139,7 +139,8 @@ function loop(now) {
   }
   // resolution follows the machine: a picture should take no more than a twelfth of a second
   if (renderer.busy && picStart < 0) picStart = now;
-  if (!FIX_SCALE && now - lastAdapt > 2500 && picCount >= 6) {
+  // (only once every clay program is built: building them slows the page for a while)
+  if (!FIX_SCALE && renderer.clayReady >= 6 && now - lastAdapt > 2500 && picCount >= 6) {
     const avg = picMs / picCount;
     // too slow: pictures late, or the page itself stutters. Room to spare: pictures on time and frames smooth
     const next = (avg > 95 || frameMs > 34) ? scale * 0.82 : (avg < 75 && frameMs < 19 ? scale * 1.15 : scale);
@@ -156,6 +157,8 @@ function loop(now) {
   } else if (!$('loading').hidden && renderer.jobReady) $('loading').hidden = true;
   // a picture is eight slices; draw enough each frame to keep up with 12 pictures a second
   const per = frameMs > 30 ? 4 : 3;
+  // held still (paused, or a frozen ?t): use the spare time to sharpen the picture
+  if (paused && !renderer.busy && renderer.shown === want) renderer.refine();
   for (let i = 0; i < per && renderer.busy; i++) renderer.clayStep();
   const shown = renderer.shown;
   if (!renderer.busy && picStart >= 0) { picMs += now - picStart; picCount++; picStart = -1; }
@@ -247,6 +250,6 @@ window.__bench = (n = 4) => {
 };
 
 layout();
-loadScript().then(() => { if (FIX_T != null) $('stage').classList.add('paused'); });
+loadScript().then(() => { if (FIX_T != null) $('stage').classList.add('paused'); if (lastShown >= 0) markShot(pose(lastShown).shot, lastShown); });
 $('loading').textContent = 'Mixing the clay…';
 createRenderer(canvas).then((r) => { renderer = r; layout(); requestAnimationFrame(loop); }).catch(showError);

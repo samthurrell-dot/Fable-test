@@ -44,3 +44,19 @@ Weakest three, from a sheet of 15 moments:
 3. **A dead beat of empty mat** after the whale dives (about 0.7 s). The rocket now breaks through
    the mat nose first straight after, and its throw is lower (it leaves the top of the frame for a
    picture or two and comes back, a small gag).
+
+## Round 3
+Weakest three, judged on the whole page (desktop 1280×720 and a 390 px phone), not just the film:
+1. **The script panel never marked the shot.** The file has Windows line ends, so the shot markers
+   never matched. Fixed; the lit block now follows the film and scrolls into view. Long lines
+   wrap with a hanging indent instead of running off the side.
+2. **Stepped edges.** The clay is one ray per pixel, and slower machines draw it smaller than the
+   screen. Now: an edge smoother (in the manner of FXAA) and a light, clamped sharpen as the
+   picture is enlarged; and a held picture (paused, or a frozen `?t`) sharpens itself by drawing
+   the clay six more times with the ray moved within the pixel and averaging.
+3. **In-focus clay smeared onto the blurred background** in a halo. The lens blur now keeps a
+   sharp object from spreading onto what is behind it.
+
+Also: resolution only adapts once every clay program is built (building slows the page).
+New test tool `tools/cdp.py`: drives headless Edge on the real GPU over the DevTools protocol
+with only Python's standard library (page screenshots, phone size with touch, keys, taps).

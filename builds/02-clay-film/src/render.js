@@ -167,9 +167,19 @@ export async function createRenderer(canvas) {
 
   // ---- one picture: the clay pass in slices, then the lens and the finish
   let job = null;
-  function startPicture(pose, n) {
-    job = { pose, n, slice: 0, slices: 8, u: clayUniforms(pose, n) };
+  function startPicture(pose, n, pass = 0) {
+    job = { pose, n, pass, slice: 0, slices: 8, u: clayUniforms(pose, n) };
   }
+  // A held picture (paused) sharpens itself: the clay is drawn again a few times with the ray
+  // moved within the pixel, and each pass is averaged in (one ray per pixel steps the edges).
+  const REFINE = 6;
+  let refined = 0;
+  function refine() {
+    if (job || shown < 0 || !lastPose || refined >= REFINE) return false;
+    startPicture(lastPose, shown, ++refined);
+    return true;
+  }
+  let lastPose = null;
   function clayUniforms(p, n) {
     const P = new Float32Array(24);
     const set = (i, a, b, c, d) => { P[i * 4] = a; P[i * 4 + 1] = b; P[i * 4 + 2] = c; P[i * 4 + 3] = d; };
@@ -219,10 +229,11 @@ export async function createRenderer(canvas) {
     bindTex(0, T.setDirect); bindTex(1, T.setRoom);
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.fPic); gl.viewport(0, 0, W, H);
     gl.useProgram(prog.program);
-    setUniforms(gl, prog, { ...base(), uJitter: [0, 0], uSetDirect: 0, uSetRoom: 1, uSetN: SET_PASSES, uBound: job.u.uBound, uSeed: job.u.uSeed, uPic: job.u.uPic });
+    if (job.pass > 0) { gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, 1 / (job.pass + 1)); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); }
+    setUniforms(gl, prog, { ...base(), uJitter: job.pass > 0 ? JIT[job.pass % JIT.length] : [0, 0], uSetDirect: 0, uSetRoom: 1, uSetN: SET_PASSES, uBound: job.u.uBound, uSeed: job.u.uSeed, uPic: job.u.uPic });
     gl.uniform4fv(prog.uniforms.uP.loc, job.u.uP);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);
     job.slice++;
     if (job.slice >= job.slices) { finishPicture(); return true; }
     return false;
@@ -236,19 +247,20 @@ export async function createRenderer(canvas) {
     draw(progs.dof, { uSrc: 0, uTexel: [2 / W, 2 / H], uFocus: focus, uAperture: 2.4 }, T.fBlur, W >> 1, H >> 1);
     bindTex(0, T.pic); bindTex(1, T.blur);
     draw(progs.final, { uSharp: 0, uBlur: 1, uExposure: 1.15 * p.flicker, uPic: job.n }, T.fPresent, W, H);
-    shown = job.n; job = null;
+    if (job.pass === 0) refined = 0;
+    lastPose = p; shown = job.n; job = null;
   }
   let shown = -1;
 
   function present(cw, ch) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cw, ch);
     bindTex(0, T.present);
-    gl.useProgram(progs.blit.program); setUniforms(gl, progs.blit, { uSrc: 0 });
+    gl.useProgram(progs.blit.program); setUniforms(gl, progs.blit, { uSrc: 0, uSharpen: Math.min(0.25, Math.max(0, (cw / W - 1) * 0.2)) });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
   return {
-    gl, resize, setStep, startPicture, clayStep, present,
+    gl, resize, setStep, startPicture, clayStep, present, refine,
     get busy() { return !!job; }, get shown() { return shown; }, get setReady() { return setPasses >= SET_PASSES; }, get setProgress() { return (setPasses * SET_SLICES + setSlice) / (SET_PASSES * SET_SLICES); },
     get size() { return [W, H]; },
     ready: (shape) => !!clayProgs[SHAPES[shape]], get jobReady() { return !job || !!clayProgs[job.u.uShape]; }, get clayReady() { return clayProgs.filter(Boolean).length; }, get failed() { return clayFailed; },
