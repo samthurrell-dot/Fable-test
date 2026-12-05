@@ -1,0 +1,344 @@
+// src/main.js
+// The page: start-up and the bake, the attract race, input, the camera, the HUD and the finish.
+//
+// URL controls:
+//   ?t=12        run the attract race to 12 seconds and hold it there
+//   ?view=books  camera: start, books, sugar, colander, slalom, jump, finish, wide, chase (default)
+//   ?toy=2       follow this toy (0 beetle, 1 bird, 2 rocket, 3 duck)
+//   ?scale=0.7   fix the drawing resolution as a share of full; ?stats=1 shows frame times
+//   ?seed=3      attract race seed
+
+import * as m4 from '../engine/mat4.js';
+import { quat, v3 } from '../engine/rigid.js';
+import { buildToys } from './toys.js';
+import { buildProps, sugarGrains } from './props.js';
+import { createRenderer } from './render.js';
+import { createRace, SPRING, legPose } from './race.js';
+import { CAMERAS, ground, COURSE, linePoint, lineDir, FEATURES } from './course.js';
+import { createSound } from './sound.js';
+
+const Q = new URLSearchParams(location.search);
+const FIX_T = Q.has('t') ? parseFloat(Q.get('t')) : null;
+const VIEW = Q.get('view') || 'chase';
+const FOLLOW = Q.has('toy') ? parseInt(Q.get('toy'), 10) : null;
+const FIX_SCALE = Q.has('scale') ? parseFloat(Q.get('scale')) : null;
+const SHOW_STATS = Q.get('stats') === '1';
+const LINEUP = Q.has('lineup');
+const LINEUP_YAW = parseFloat(Q.get('yaw') || '0'), LINEUP_ORBIT = parseFloat(Q.get('orbit') || '0'), LINEUP_H = parseFloat(Q.get('h') || '0.05'), LINEUP_D = parseFloat(Q.get('d') || '0.45');
+const SEED = Q.has('seed') ? parseInt(Q.get('seed'), 10) : 4;
+
+const FOV = 30 * Math.PI / 180;     // a short telephoto, as a macro photographer would use
+const APERTURE = 16;                // pixels of blur (at 1080 lines) for something far behind the focus
+const ATTRACT_SHOT = 4.6;           // seconds per shot in the attract mode
+const TARGET_MS = 22, SMOOTH_MS = 16.5;
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('scene');
+const isPhone = Math.min(screen.width, screen.height) < 600 && matchMedia('(pointer: coarse)').matches;
+
+let toys, renderer, race, sound = createSound();
+let mode = 'attract', selected = 0, holdKey = false, holdPointer = false;
+let renderScale = FIX_SCALE || (isPhone ? 0.6 : 0.85);
+let cam = { eye: [-0.6, 0.08, -0.7], at: [-0.3, 0.01, -0.4], focus: 0.3 };
+let shotTime = 0, shotIndex = 0, attractShots = ['chase', 'books', 'chase', 'colander', 'slalom', 'chase', 'jump', 'sugar'];
+let toastTimer = 0, flash = 0, sepia = 0, slowmo = 1, finishFreeze = 0, shake = 0;
+let lastCount = 4, resultsShown = false, idle = 0, photoTaken = false;
+
+function toast(text, seconds = 1.3) { $('toast').textContent = text; $('toast').classList.add('show'); toastTimer = seconds; }
+
+let bakeStart = 0;
+async function start() {
+  try {
+    toys = buildToys();
+    const props = buildProps();
+    const dust = new Float32Array(500 * 4);
+    for (let i = 0; i < 500; i++) dust.set([(Math.random() - 0.5) * 2.2, 0.005 + Math.random() * 0.32, -0.75 + Math.random() * 1.6, Math.random()], i * 4);
+    renderer = createRenderer(canvas, { toys, props, sugar: sugarGrains(isPhone ? 1800 : 3600), dust });
+    bakeStart = performance.now();
+    const steps = renderer.bakeSteps();
+    for (;;) {
+      const r = steps.next();
+      $('loading').textContent = r.done ? '' : `Laying out the table… ${Math.round((r.value || 0) * 100)}%`;
+      if (r.done) break;
+      await new Promise((res) => { const ch = new MessageChannel(); ch.port1.onmessage = () => res(); ch.port2.postMessage(0); });
+    }
+  } catch (e) {
+    console.error(e);
+    $('error').hidden = false;
+    $('error').textContent = 'This needs a browser with WebGL 2 and float render targets. ' + e.message;
+    return;
+  }
+  $('loading').hidden = true;
+  window.__bakeMs = performance.now() - bakeStart;
+  newAttract();
+  updatePick();
+  if (LINEUP) {
+    race.racers.forEach((r, i) => { r.body.pos = [-0.22 + i * 0.11, -r.toy.ground + 0.0003, 0.02]; r.body.q = quat.axisAngle([0, 1, 0], LINEUP_YAW); r.wheelSpin = r.wheelSpin.map(() => 0); if (r.toy.legs) r.legs = legPose(r.toy, 0.8); });
+    cam.eye = [-0.06 + Math.sin(LINEUP_ORBIT) * LINEUP_D, LINEUP_H, 0.02 - Math.cos(LINEUP_ORBIT) * LINEUP_D]; cam.focus = LINEUP_D; cam.at = [-0.06, 0.018, 0.02];
+  }
+  if (FIX_T != null) { race.step(FIX_T); for (let i = 0; i < 30; i++) cameraUpdate(0.1, FIX_T); }
+  document.body.classList.add('ready');
+  requestAnimationFrame(loop);
+}
+
+function newAttract() {
+  mode = 'attract';
+  race = createRace(toys, { seed: SEED + Math.floor(Math.random() * 1000) * (FIX_T == null ? 1 : 0) });
+  document.body.classList.remove('racing', 'results');
+  shotTime = 0; shotIndex = 0; lastCount = 4; resultsShown = false; photoTaken = false; slowmo = 1; sepia = 0;
+}
+function newRace() {
+  mode = 'race';
+  race = createRace(toys, { seed: Math.floor(Math.random() * 1e6), player: selected });
+  document.body.classList.add('racing');
+  document.body.classList.remove('results');
+  lastCount = 4; resultsShown = false; photoTaken = false; slowmo = 1; sepia = 0; finishFreeze = 0;
+  $('status').textContent = '';
+}
+
+function updatePick() {
+  const t = toys[selected];
+  $('pick').innerHTML = `${t.name} <small>${t.label}</small>`;
+}
+
+// ---------------------------------------------------------------- input
+function press() {
+  idle = 0;
+  if (!sound.on) {}   // sound stays off until asked for
+  if (mode === 'attract') { newRace(); }
+  else if (mode === 'results') { newRace(); }
+}
+function holdChanged() {
+  const on = holdKey || holdPointer;
+  if (race && race.racers.some((r) => r.isPlayer)) race.setHold(race.racers.find((r) => r.isPlayer).index, on);
+}
+addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+    e.preventDefault(); press(); holdKey = true; holdChanged();
+  } else if (mode === 'attract' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+    selected = (selected + (e.code === 'ArrowLeft' ? 3 : 1)) % 4; updatePick(); idle = 0;
+  } else if (e.code === 'KeyR' && mode !== 'attract') newRace();
+});
+addEventListener('keyup', (e) => { if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowUp' || e.code === 'KeyW') { holdKey = false; holdChanged(); } });
+canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); canvas.setPointerCapture(e.pointerId); press(); holdPointer = true; holdChanged(); });
+const up = () => { holdPointer = false; holdChanged(); };
+canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+$('results').addEventListener('pointerdown', (e) => { e.preventDefault(); press(); holdPointer = true; holdChanged(); });
+$('results').addEventListener('pointerup', up);
+$('prev').addEventListener('click', () => { selected = (selected + 3) % 4; updatePick(); idle = 0; });
+$('next').addEventListener('click', () => { selected = (selected + 1) % 4; updatePick(); idle = 0; });
+$('go').addEventListener('click', () => { press(); });
+$('sound').addEventListener('click', () => {
+  if (sound.on) { sound.stop(); $('sound').textContent = 'Enable sound'; $('sound').setAttribute('aria-pressed', 'false'); }
+  else { sound.start(); $('sound').textContent = 'Sound on'; $('sound').setAttribute('aria-pressed', 'true'); }
+});
+addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ---------------------------------------------------------------- camera
+function smoothTo(cur, target, k) { for (let i = 0; i < 3; i++) cur[i] += (target[i] - cur[i]) * k; }
+function followIndex() {
+  if (FOLLOW != null) return FOLLOW;
+  const p = race.racers.find((r) => r.isPlayer);
+  if (p) return p.index;
+  return race.leader().index;
+}
+function chaseShot(r, close) {
+  const b = r.body;
+  const f = quat.rot(b.q, [1, 0, 0]);
+  const fl = Math.hypot(f[0], f[2]) || 1;
+  const fx = f[0] / fl, fz = f[2] / fl;
+  // behind and to the outside of the bend, low
+  const side = 0.55;
+  const ang = Math.atan2(fz, fx) + Math.PI + side;
+  const dist = close ? 0.115 : 0.165;
+  const gy = ground(b.pos[0], b.pos[2]).h;
+  const eye = [b.pos[0] + Math.cos(ang) * dist, gy + (close ? 0.032 : 0.04), b.pos[2] + Math.sin(ang) * dist];
+  const g2 = ground(eye[0], eye[2]).h;
+  eye[1] = Math.max(eye[1], g2 + 0.018);
+  const at = [b.pos[0] + fx * 0.025, b.pos[1] + 0.006, b.pos[2] + fz * 0.025];
+  return { eye, at, focusOn: b.pos };
+}
+function featureShot(name) {
+  const c = CAMERAS[name];
+  // focus on whichever toy is nearest the place the camera looks at
+  let best = null, bd = 1e9;
+  for (const r of race.racers) { const d = Math.hypot(r.body.pos[0] - c.at[0], r.body.pos[2] - c.at[2]); if (d < bd) { bd = d; best = r; } }
+  return { eye: c.eye.slice(), at: c.at.slice(), focusOn: bd < 0.25 ? best.body.pos : c.at };
+}
+function cameraUpdate(dt, t) {
+  let shot;
+  const fi = followIndex();
+  const r = race.racers[fi];
+  if (VIEW !== 'chase') shot = featureShot(VIEW);
+  else if (mode === 'attract') {
+    shotTime += dt;
+    if (shotTime > ATTRACT_SHOT) { shotTime = 0; shotIndex = (shotIndex + 1) % attractShots.length; }
+    const name = attractShots[shotIndex];
+    shot = name === 'chase' ? chaseShot(race.racers[(shotIndex + 1) % 4], false) : featureShot(name);
+  } else if (finishFreeze > 0 || (race.phase === 'race' && nearFinish())) {
+    shot = featureShot('finish');
+    shot.focusOn = [linePoint(0)[0], 0.01, linePoint(0)[1]];
+  } else shot = chaseShot(r, r.isPlayer && r.holding);
+  const cut = mode === 'attract' && shotTime < dt * 1.5;
+  const k = cut ? 1 : 1 - Math.exp(-dt * 5);
+  smoothTo(cam.eye, shot.eye, k); smoothTo(cam.at, shot.at, cut ? 1 : 1 - Math.exp(-dt * 8));
+  const fd = Math.hypot(shot.focusOn[0] - cam.eye[0], shot.focusOn[1] - cam.eye[1], shot.focusOn[2] - cam.eye[2]);
+  cam.focus += (fd - cam.focus) * (cut ? 1 : 1 - Math.exp(-dt * 10));
+}
+function nearFinish() {
+  if (mode !== 'race') return false;
+  const L = race.L;
+  return race.racers.some((r) => !r.finished && r.progress > COURSE.laps * L - 0.22) && !race.racers.every((r) => r.finished);
+}
+
+// ---------------------------------------------------------------- HUD
+const ordinal = (n) => ['1st', '2nd', '3rd', '4th'][n - 1];
+function hud() {
+  const p = race.racers.find((r) => r.isPlayer);
+  if (!p) { $('status').textContent = mode === 'attract' ? '' : ''; return; }
+  const st = race.standings();
+  const place = st.indexOf(p) + 1;
+  if (race.phase === 'grid') $('status').textContent = `${p.toy.name} on the grid · wind up before the bell`;
+  else if (p.finished) $('status').textContent = `${p.toy.name} finished ${ordinal(p.place)}`;
+  else $('status').textContent = `Lap ${Math.min(p.lap + 1, COURSE.laps)} of ${COURSE.laps} · ${ordinal(place)}`;
+  // gauge: 0..1.15 across the arc, red past full
+  const arc = (a0, a1) => {
+    const pt = (a) => { const t = Math.PI * (1 - a / 1.15); return [66 + Math.cos(t) * 52, 80 - Math.sin(t) * 52]; };
+    const [x0, y0] = pt(a0), [x1, y1] = pt(a1);
+    return a1 - a0 < 0.001 ? '' : `M${x0.toFixed(1)} ${y0.toFixed(1)} A52 52 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  };
+  $('gaugeTight').setAttribute('d', arc(1.0, 1.15));
+  $('gaugeFill').setAttribute('d', arc(0, Math.min(p.wind, 1.0)));
+  const t = Math.PI * (1 - Math.min(p.wind, 1.15) / 1.15) + (p.tight > 0 ? (Math.random() - 0.5) * 0.12 : 0);
+  $('needle').setAttribute('x2', (66 + Math.cos(t) * 46).toFixed(1));
+  $('needle').setAttribute('y2', (80 - Math.sin(t) * 46).toFixed(1));
+}
+
+function showResults() {
+  resultsShown = true;
+  mode = 'results';
+  document.body.classList.remove('racing');
+  document.body.classList.add('results');
+  const st = race.standings();
+  $('order').innerHTML = st.map((r) => `<li class="${r.isPlayer ? 'you' : ''}">${r.toy.name}${r.isPlayer ? ' (you)' : ''}<span>${r.finished ? r.finishTime.toFixed(2) + ' s' : 'still going'}</span></li>`).join('');
+  const p = race.racers.find((r) => r.isPlayer);
+  if (p) sound.event({ type: 'place', place: p.place || 4 });
+}
+
+// ---------------------------------------------------------------- loop
+let lastT = performance.now(), simT = 0, frameMs = 16, statsAcc = 0, statsN = 0;
+function loop(now) { requestAnimationFrame(loop); frame(now); }
+function frame(now) {
+  const realDt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  const frozen = FIX_T != null || LINEUP;
+  let dt = frozen ? 0 : realDt;
+  idle += realDt;
+
+  // slow motion at the line
+  const wantSlow = nearFinish() ? 0.3 : 1;
+  slowmo += (wantSlow - slowmo) * Math.min(1, realDt * 6);
+  if (finishFreeze > 0) { finishFreeze -= realDt; dt *= 0.0; if (finishFreeze <= 0 && !resultsShown) showResults(); }
+  const simDt = dt * slowmo;
+  if (simDt > 0) race.step(simDt);
+  simT += simDt;
+
+  // countdown bell
+  if (race.phase === 'grid') {
+    const n = Math.ceil(race.countdown);
+    if (n < lastCount && n >= 1) { lastCount = n; if (mode === 'race') { toast(String(n), 0.7); sound.event({ type: 'count' }); } }
+  }
+  // events
+  const fi = followIndex();
+  const nearOf = (r) => { const d = Math.hypot(r.body.pos[0] - cam.eye[0], r.body.pos[2] - cam.eye[2]); return Math.max(0, Math.min(1, 0.25 / (d + 0.05))); };
+  for (const e of race.events) {
+    const r = race.racers[e.racer];
+    const near = r ? nearOf(r) : 1;
+    if (e.type === 'go') { if (mode === 'race') { toast('Go!', 0.9); sound.event({ type: 'count', last: true }); } continue; }
+    if (e.type === 'click' && r && !r.isPlayer && near < 0.4) continue;
+    sound.event(e, near);
+    if (r && r.isPlayer) {
+      if (e.type === 'slip') { toast('The spring slipped!', 1.4); shake = 1; }
+      if (e.type === 'rundown') toast('Run down: hold to wind', 1.6);
+      if (e.type === 'lap' && e.lap === COURSE.laps - 1) toast('Last lap', 1.2);
+      if (e.type === 'bump') shake = Math.max(shake, Math.min(1, e.strength) * 0.6);
+      if (e.type === 'hand') toast('Back on its feet', 1.0);
+    }
+    if (e.type === 'finish' && mode === 'race' && !photoTaken) {
+      photoTaken = true;
+      flash = 1; sepia = 1; finishFreeze = 2.4;
+      sound.event({ type: 'shutter' });
+      setTimeout(() => sound.event({ type: 'fanfare' }), 250);
+    }
+  }
+  race.events.length = 0;
+  sound.update(simDt, race.racers, nearOf);
+  if (mode === 'results' && idle > 30) newAttract();
+  if (mode === 'race' && race.racers.every((r) => r.finished) && !resultsShown && finishFreeze <= 0) showResults();
+  if (mode === 'race' && !resultsShown && race.time > 240) showResults();
+
+  if (!LINEUP) cameraUpdate(Math.max(realDt, 1e-4) * (frozen ? 0 : 1) || 0, simT);
+  toastTimer -= realDt; if (toastTimer <= 0) $('toast').classList.remove('show');
+  flash = Math.max(0, flash - realDt * 2.2);
+  if (finishFreeze <= 0 && mode !== 'results') sepia = Math.max(0, sepia - realDt * 2);
+  shake = Math.max(0, shake - realDt * 3);
+  hud();
+
+  // draw
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const cw = Math.round(innerWidth * dpr), ch = Math.round(innerHeight * dpr);
+  if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+  const w = Math.max(320, Math.round(cw * renderScale)) & ~1, h = Math.max(200, Math.round(ch * renderScale)) & ~1;
+  const aspect = cw / ch;
+  const fov = aspect < 1 ? FOV * 1.5 : FOV;
+  const proj = m4.perspective(fov, aspect, 0.004, 12);
+  const sh = shake * 0.0012;
+  const eye = [cam.eye[0] + (Math.random() - 0.5) * sh, cam.eye[1] + (Math.random() - 0.5) * sh, cam.eye[2] + (Math.random() - 0.5) * sh];
+  const view = m4.lookAt(eye, cam.at, [0, 1, 0]);
+  const t0 = performance.now();
+  renderer.render({
+    width: w, height: h, view, proj, eye, near: 0.004, far: 12, focus: Math.max(0.03, cam.focus), aperture: APERTURE * (aspect < 1 ? 0.8 : 1),
+    toys: race.racers.map((r) => ({ index: r.index, toy: r.toy, pos: r.body.pos, q: r.body.q, wheelSpin: r.wheelSpin, steer: r.steer, keyAngle: r.keyAngle, legs: r.legs, wobble: 1 })),
+    time: simT, exposure: 1.0, flash: flash * 0.8, sepia: sepia * 0.85, grain: 0.03, msaa: renderScale > 0.7 ? 4 : 0,
+  });
+  // the photo for the result card: grabbed the moment the leader crosses
+  if (finishFreeze > 2.3 && !$('photo').dataset.fresh) {
+    $('photo').src = canvas.toDataURL('image/jpeg', 0.82);
+    $('photo').dataset.fresh = '1';
+  }
+  if (finishFreeze <= 0) delete $('photo').dataset.fresh;
+
+  // resolution follows the frame time
+  const ms = performance.now() - t0 + (now - t0 > 0 ? 0 : 0);
+  frameMs = frameMs * 0.92 + realDt * 1000 * 0.08;
+  if (!FIX_SCALE && !frozen) {
+    if (frameMs > TARGET_MS && renderScale > 0.45) renderScale = Math.max(0.45, renderScale - 0.02);
+    else if (frameMs < SMOOTH_MS && renderScale < (isPhone ? 0.75 : 1)) renderScale = Math.min(isPhone ? 0.75 : 1, renderScale + 0.005);
+  }
+  if (SHOW_STATS) { $('stats').hidden = false; $('stats').textContent = `${frameMs.toFixed(1)} ms · scale ${renderScale.toFixed(2)} · ${w}×${h}`; }
+}
+
+// a frame-time check that does not trust the live loop (hidden panes throttle it)
+window.__bench = (n = 20) => {
+  const t0 = performance.now();
+  for (let i = 0; i < n; i++) { lastT = performance.now(); frame(performance.now()); renderer.finish(); }
+  return (performance.now() - t0) / n;
+};
+window.__race = () => race;
+window.__cam = cam;
+
+start();
+// a fresh bots-only race for the bench: __sim(seed, seconds) -> progress log
+window.__sim = (seed = 1, seconds = 120) => {
+  const r = createRace(toys, { seed });
+  const log = [];
+  for (let t = 0; t < seconds; t += 0.5) {
+    r.step(0.5);
+    const ev = r.events.splice(0);
+    const hands = ev.filter((e) => e.type === 'hand').map((e) => e.racer);
+    if (Math.round(t * 2) % 16 === 15) log.push(`${(t + 0.5).toFixed(0)}s ` + r.racers.map((x) => `${x.progress.toFixed(2)}${x.finished ? 'F' : ''} w${x.wind.toFixed(2)} ${x.groundTag}`).join(' | ') + (hands.length ? ' hands ' + hands : ''));
+    if (r.finishOrder.length === 4) break;
+  }
+  return { order: r.finishOrder, times: r.racers.map((x) => x.finishTime.toFixed(1)), log };
+};
