@@ -516,8 +516,10 @@ void main() {
   // warm the shadows a little, as a colour print would
   col = mix(col, col * vec3(1.03, 1.0, 0.95), 1.0 - col);
   if (uSepia > 0.0) {
+    // a toned silver print: firmer contrast than the colour picture, warm in the mids
     float l = dot(col, vec3(0.3, 0.59, 0.11));
-    col = mix(col, vec3(l * 1.07, l * 0.98, l * 0.82), uSepia);
+    l = l * l * (3.0 - 2.0 * l) * 0.94 + 0.02;
+    col = mix(col, vec3(l * 1.07, l * 0.97, l * 0.8), uSepia);
   }
   col += uFlash;
   float g = hash(gl_FragCoord.xy + fract(uTime * 7.13) * 400.0) - 0.5;

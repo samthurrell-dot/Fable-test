@@ -22,3 +22,9 @@ Checked at phone size (375×812) and at link-preview size (1200×630).
 2. No link-preview picture: `share/og.jpg` is now a low shot of the four toys from the side away from the window, and `share/books.jpg` is the climb up the books.
 3. No home page card: added, with a link to the four toys lined up.
 Checked on the phone: the gauge, countdown and status line fit and read; winding by press and hold works.
+
+## Round 3 (5 Dec 2026)
+Played to the line (with `__pump(seconds)`, which runs the real game loop at 60 steps a second however slow the page is).
+1. The photo was grabbed on the frame the flash went off, so it came out bleached, and from wherever the camera happened to be. Now the photo is taken first, from a low camera beside the tape aimed at the winner, and the flash follows. The sepia is a firmer, warmer print.
+2. The result card came up the moment the winner crossed, with you "still going". Now the race goes on after the winner's photo ("Dabbler wins! Finish the race"); you get your own place when you cross, and the card shows every time (or after 25 s). Slow motion at the line is only for the winner and for you.
+3. A white screen after the finish: frame times can arrive out of order, so the frame step went negative and the flash grew instead of fading. The frame step can no longer go below zero (this also protects the physics).

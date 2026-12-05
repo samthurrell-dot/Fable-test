@@ -40,6 +40,15 @@ let toys, renderer, race, sound = createSound();
 let mode = 'attract', selected = 0, holdKey = false, holdPointer = false;
 let renderScale = FIX_SCALE || (isPhone ? 0.6 : 0.85);
 let cam = { eye: [-0.6, 0.08, -0.7], at: [-0.3, 0.01, -0.4], focus: 0.3 };
+let photoPending = false, resultsAt = Infinity;
+// after the winner's photo: if you are still racing, the race goes on until you finish (or 25 s)
+function afterWinner() {
+  const p = race.racers.find((r) => r.isPlayer);
+  if (!p || p.finished) { showResults(); return; }
+  const w = race.racers[race.finishOrder[0]];
+  toast(`${w.toy.name} wins! Finish the race`, 2.0);
+  resultsAt = race.time + 25;
+}
 let shotTime = 0, shotIndex = 0, attractShots = ['chase', 'books', 'chase', 'colander', 'slalom', 'chase', 'jump', 'sugar'];
 let toastTimer = 0, flash = 0, sepia = 0, slowmo = 1, finishFreeze = 0, shake = 0;
 let lastCount = 4, resultsShown = false, idle = 0, photoTaken = false;
@@ -92,7 +101,7 @@ function newRace() {
   race = createRace(toys, { seed: Math.floor(Math.random() * 1e6), player: selected });
   document.body.classList.add('racing');
   document.body.classList.remove('results');
-  lastCount = 4; resultsShown = false; photoTaken = false; slowmo = 1; sepia = 0; finishFreeze = 0;
+  lastCount = 4; resultsShown = false; photoTaken = false; slowmo = 1; sepia = 0; finishFreeze = 0; resultsAt = Infinity;
   $('status').textContent = '';
 }
 
@@ -213,7 +222,7 @@ function cameraUpdate(dt, t) {
 function nearFinish() {
   if (mode !== 'race') return false;
   const L = race.L;
-  return race.racers.some((r) => !r.finished && r.progress > COURSE.laps * L - 0.22) && !race.racers.every((r) => r.finished);
+  return race.racers.some((r) => !r.finished && (race.finishOrder.length === 0 || r.isPlayer) && r.progress > COURSE.laps * L - 0.22) && !race.racers.every((r) => r.finished);
 }
 
 // ---------------------------------------------------------------- HUD
@@ -254,7 +263,7 @@ function showResults() {
 let lastT = performance.now(), simT = 0, frameMs = 16, statsAcc = 0, statsN = 0;
 function loop(now) { requestAnimationFrame(loop); frame(now); }
 function frame(now) {
-  const realDt = Math.min(0.05, (now - lastT) / 1000);
+  const realDt = Math.max(0, Math.min(0.05, (now - lastT) / 1000));   // never negative: frame times can arrive out of order
   lastT = now;
   const frozen = FIX_T != null || LINEUP;
   let dt = frozen ? 0 : realDt;
@@ -263,7 +272,7 @@ function frame(now) {
   // slow motion at the line
   const wantSlow = nearFinish() ? 0.3 : 1;
   slowmo += (wantSlow - slowmo) * Math.min(1, realDt * 6);
-  if (finishFreeze > 0) { finishFreeze -= realDt; dt *= 0.0; if (finishFreeze <= 0 && !resultsShown) showResults(); }
+  if (finishFreeze > 0) { finishFreeze -= realDt; dt *= 0.0; if (finishFreeze <= 0 && !resultsShown) afterWinner(); }
   const simDt = dt * slowmo;
   if (simDt > 0) race.step(simDt);
   simT += simDt;
@@ -289,9 +298,12 @@ function frame(now) {
       if (e.type === 'bump') shake = Math.max(shake, Math.min(1, e.strength) * 0.6);
       if (e.type === 'hand') toast('Back on its feet', 1.0);
     }
+    if (e.type === 'finish' && mode === 'race' && photoTaken && r && r.isPlayer && !resultsShown) {
+      toast(`You finished ${ordinal(e.place)}`, 1.6); sound.event({ type: 'lap' }); resultsAt = Math.min(resultsAt, race.time + 1.6);
+    }
     if (e.type === 'finish' && mode === 'race' && !photoTaken) {
       photoTaken = true;
-      flash = 1; sepia = 1; finishFreeze = 2.4;
+      photoPending = true; sepia = 1; finishFreeze = 2.4;
       sound.event({ type: 'shutter' });
       setTimeout(() => sound.event({ type: 'fanfare' }), 250);
     }
@@ -300,9 +312,16 @@ function frame(now) {
   sound.update(simDt, race.racers, nearOf);
   if (mode === 'results' && idle > 30) newAttract();
   if (mode === 'race' && race.racers.every((r) => r.finished) && !resultsShown && finishFreeze <= 0) showResults();
+  if (mode === 'race' && !resultsShown && finishFreeze <= 0 && race.time >= resultsAt) showResults();
   if (mode === 'race' && !resultsShown && race.time > 240) showResults();
 
   if (!LINEUP) cameraUpdate(Math.max(realDt, 1e-4) * (frozen ? 0 : 1) || 0, simT);
+  if (photoPending) {
+    // the photo is always from the finish camera, sharp on the winner at the tape
+    const f = featureShot('finish'), w = race.racers[race.finishOrder[0]];
+    cam.eye = [w.body.pos[0] + 0.03, 0.026, f.at[2] - 0.2]; cam.at = [w.body.pos[0] + 0.012, 0.016, f.at[2]];
+    cam.focus = Math.hypot(w.body.pos[0] - cam.eye[0], w.body.pos[1] - cam.eye[1], w.body.pos[2] - cam.eye[2]);
+  }
   toastTimer -= realDt; if (toastTimer <= 0) $('toast').classList.remove('show');
   flash = Math.max(0, flash - realDt * 2.2);
   if (finishFreeze <= 0 && mode !== 'results') sepia = Math.max(0, sepia - realDt * 2);
@@ -327,11 +346,11 @@ function frame(now) {
     time: simT, exposure: 1.0, flash: flash * 0.8, sepia: sepia * 0.85, grain: 0.03, msaa: renderScale > 0.7 ? 4 : 0,
   });
   // the photo for the result card: grabbed the moment the leader crosses
-  if (finishFreeze > 2.3 && !$('photo').dataset.fresh) {
+  // (taken before the flash goes off, so the print is not bleached)
+  if (photoPending) {
     $('photo').src = canvas.toDataURL('image/jpeg', 0.82);
-    $('photo').dataset.fresh = '1';
+    photoPending = false; flash = 1;
   }
-  if (finishFreeze <= 0) delete $('photo').dataset.fresh;
 
   // resolution follows the frame time
   const ms = performance.now() - t0 + (now - t0 > 0 ? 0 : 0);
@@ -348,6 +367,11 @@ window.__bench = (n = 20) => {
   const t0 = performance.now();
   for (let i = 0; i < n; i++) { lastT = performance.now(); frame(performance.now()); renderer.finish(); }
   return (performance.now() - t0) / n;
+};
+// run the real game loop at 60 steps a second of game time, however slow the page is (for tests)
+window.__pump = (seconds = 1) => {
+  for (let i = 0; i < Math.round(seconds * 60); i++) { const now = performance.now(); lastT = now - 1000 / 60; frame(now); }
+  return { mode, phase: race.phase, finishOrder: race.finishOrder.slice(), toast: $('toast').textContent, flash, sepia, finishFreeze, slowmo, scale: renderScale };
 };
 window.__race = () => race;
 window.__cam = cam;
