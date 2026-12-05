@@ -14,7 +14,7 @@ import { buildToys } from './toys.js';
 import { buildProps, sugarGrains } from './props.js';
 import { createRenderer } from './render.js';
 import { createRace, SPRING, legPose } from './race.js';
-import { CAMERAS, ground, COURSE, linePoint, lineDir, FEATURES } from './course.js';
+import { CAMERAS, ground, COURSE, linePoint, lineDir, FEATURES, CYLINDERS } from './course.js';
 import { createSound } from './sound.js';
 
 const Q = new URLSearchParams(location.search);
@@ -165,6 +165,15 @@ function chaseShot(r, close) {
   const eye = [b.pos[0] + Math.cos(ang) * dist, gy + (close ? 0.04 : 0.052), b.pos[2] + Math.sin(ang) * dist];
   const g2 = ground(eye[0], eye[2]).h;
   eye[1] = Math.max(eye[1], g2 + 0.018);
+  // keep the toy in sight: if a ramp, a book or a pot stands between lens and toy, rise over it
+  const ty = b.pos[1] + 0.008;
+  for (let k = 1; k <= 8; k++) {
+    const t = k / 8, px = b.pos[0] + (eye[0] - b.pos[0]) * t, pz = b.pos[2] + (eye[2] - b.pos[2]) * t;
+    let h = ground(px, pz).h + 0.008;
+    for (const c of CYLINDERS) if (Math.hypot(px - c.x, pz - c.z) < c.r + 0.008) h = Math.max(h, c.h + 0.01);
+    const lineY = ty + (eye[1] - ty) * t;
+    if (lineY < h) eye[1] = Math.max(eye[1], ty + (h - ty) / t);
+  }
   const at = [b.pos[0] + fx * 0.05, b.pos[1] + 0.004, b.pos[2] + fz * 0.05];
   return { eye, at, focusOn: b.pos };
 }

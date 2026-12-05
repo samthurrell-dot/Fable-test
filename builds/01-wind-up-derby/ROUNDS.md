@@ -28,3 +28,14 @@ Played to the line (with `__pump(seconds)`, which runs the real game loop at 60 
 1. The photo was grabbed on the frame the flash went off, so it came out bleached, and from wherever the camera happened to be. Now the photo is taken first, from a low camera beside the tape aimed at the winner, and the flash follows. The sepia is a firmer, warmer print.
 2. The result card came up the moment the winner crossed, with you "still going". Now the race goes on after the winner's photo ("Dabbler wins! Finish the race"); you get your own place when you cross, and the card shows every time (or after 25 s). Slow motion at the line is only for the winner and for you.
 3. A white screen after the finish: frame times can arrive out of order, so the frame step went negative and the flash grew instead of fading. The frame step can no longer go below zero (this also protects the physics).
+
+## Round 4 (5 Dec 2026)
+Followed the duck round a lap and ran eight bots-only races (`__sim(seed, 150)`).
+1. The chase camera could sit behind the card ramp or a salt pot, so the toy vanished behind it. The camera now checks the line from lens to toy against the course surfaces and the pots and tins, and rises over anything in the way.
+2. The bird never won: over four seeds it was last every time (66–76 s against 49–67 s). Its hop is a little longer; it now wins some races and the field finishes within about 15 s.
+3. The duck can tip at the card ramp. Left as it is: the toys are meant to tip, and the hand rights it within a second or two.
+
+## Still open
+- Sound has not been heard on this PC (all of it is event-tied and quiet between events, as Sam likes).
+- Not tried on a real phone or a stronger graphics chip. Frame time on this PC: about 21–30 ms at 0.45–0.85 scale; the scale follows the frame time.
+- The duck's legs follow the pedals by IK; they look right in stills, not yet checked closely in motion.

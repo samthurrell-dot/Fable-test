@@ -34,3 +34,14 @@
 - Dust read as snow: brightness cut to 0.012 and count to 500.
 - Cars rolled back down the book ramp: longer, gentler ramp and more drive.
 - The bird rested on its tail and zig-zagged in place: wider feet, set turn at push-off.
+
+## Test handles (in the browser console)
+- `__sim(seed, seconds)`: a bots-only race with no drawing; returns finish order, times and a progress log.
+- `__pump(seconds)`: runs the real game loop at 60 steps a second of game time, however slow the page is (a hidden or slow preview pane throttles the live loop to a crawl).
+- `__race()`, `__cam`, `__bench(n)`; URL `?t=20` freezes the attract race at 20 s, `?view=books|sugar|colander|slalom|jump|finish|wide`, `?toy=n` follows a toy, `?lineup=1&orbit=&yaw=&h=&d=` lines up the four toys.
+
+## Camera
+- Attract mode cuts to a set-piece camera only when a toy will reach it within about a second; otherwise it rides with a toy.
+- The chase camera checks the line from lens to toy against course surfaces and the pots and tins and rises over them.
+- Portrait screens: set-piece cameras step back 1.55× along their line of sight; the chase camera 1.45×.
+- Photo finish: taken the frame the winner crosses, from a low camera 0.2 m beside the tape, before the flash; then the race runs on until you finish.

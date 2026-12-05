@@ -258,7 +258,7 @@ function bird() {
       ],
       spheres: [{ p: [0.008, 0.032 + Y, 0], r: 0.02 }, { p: [-0.016, 0.03 + Y, 0], r: 0.018 }],
     },
-    stats: { force: 0.0, top: 0.55, runSeconds: 7, hop: { up: 0.5, fwd: 0.8, period: 0.13 } }, upright: 9,
+    stats: { force: 0.0, top: 0.55, runSeconds: 7, hop: { up: 0.5, fwd: 0.92, period: 0.13 } }, upright: 9,
     ground: Y,
   };
 }
