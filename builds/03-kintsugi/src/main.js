@@ -1,0 +1,287 @@
+// src/main.js
+// The page: sizes the picture, runs the bowl's life, the camera and the input, and hands a
+// list of things to draw to the renderer each frame.
+import * as B from '../engine/bowl.js';
+import * as M from '../engine/mat4.js';
+import { quat } from '../engine/rigid.js';
+import { createRenderer } from './render.js';
+import { createCycle, TIMING } from './cycle.js';
+import { boardMesh, sweepMesh, benchMesh, BENCH, SHELF_X } from './scene.js';
+import { createSound } from './sound.js';
+
+const q = new URLSearchParams(location.search);
+const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700;
+const FIXED_T = q.has('t') ? parseFloat(q.get('t')) : null;
+const VIEW = q.get('view') || 'front';
+const SEED = parseInt(q.get('seed') || '7', 10);
+const DEBUG = parseInt(q.get('dbg') || '0', 10);
+const DPR = Math.min(2, window.devicePixelRatio || 1);
+const SCALE = { start: PHONE ? 0.6 : 0.8, min: 0.4, max: 1 };   // internal resolution, share of the screen's
+const IDLE_MACRO = 1.8;      // seconds of rest after a mend before the macro move starts
+
+// camera views: azimuth (0 = from the front), elevation, distance, target height, field of view
+const VIEWS = {
+  front: { az: 0.0, el: 0.19, dist: 0.43, ty: 0.034, fov: 26 },
+  low: { az: -0.35, el: 0.07, dist: 0.40, ty: 0.04, fov: 26 },
+  top: { az: 0.2, el: 1.05, dist: 0.36, ty: 0.02, fov: 30 },
+  shelf: { az: 0.0, el: 0.16, dist: 0.95, ty: 0.06, fov: 24 },
+  macro: { az: 0.4, el: 0.45, dist: 0.17, ty: 0.05, fov: 22 },
+};
+
+const canvas = document.getElementById('c');
+const hud = { load: document.getElementById('load'), step: document.getElementById('step'), sound: document.getElementById('sound') };
+const sound = createSound();
+
+let R;
+try {
+  R = await createRenderer(canvas, { phone: PHONE });
+} catch (e) {
+  hud.load.textContent = e.message;
+  throw e;
+}
+hud.load.textContent = 'Throwing the bowl…';
+
+const still = (m) => R.upload(m.v, m.idx);
+const statics = [
+  { mesh: still(sweepMesh()), mat: 2, model: M.identity(), noShadow: true },
+  { mesh: still(boardMesh()), mat: 1, model: M.identity() },
+  { mesh: still(benchMesh()), mat: 3, model: M.identity(), noShadow: true },
+];
+
+const cycle = createCycle({ seed: SEED, onEvent: (e) => { sound.event(e); if (e.type === 'mended') lastMend = clock; } });
+const st = cycle.st;
+let clock = 0, lastMend = -99, lastInput = -99;
+
+// ---- the bowls on the bench: three made at the start (each broken and mended a few times),
+// then the bowls the viewer has finished with. Made a step at a time after the first picture.
+function* shelfMaker() {
+  for (let k = 0; k < 3; k++) {
+    const bowl = B.createBowl({ seed: SEED * 31 + k * 5 + 100 });
+    const n = 1 + k % 3;
+    for (let g = 0; g < n; g++) {
+      const r = B.rng(k * 97 + g * 13 + 5);
+      const hit = B.nodeIndex(Math.floor(r() * B.NT), Math.floor(B.NV * (0.55 + 0.35 * r())));
+      const fr = B.fracture(bowl, hit, k * 7 + g + 1); yield;
+      B.smoothCracks(bowl, fr, 3);
+      B.mend(bowl, fr, B.goldTimes(bowl, fr)); yield;
+    }
+    if (st.retired.length < 3) st.retired.unshift(bowl);
+    yield;
+  }
+}
+let shelfJob = shelfMaker();
+
+// ---- meshes for whatever the cycle holds now (rebuilt when its version changes)
+const cache = { version: -1, whole: null, shards: [], shelf: new Map() };
+function wholeMesh(bowl) {
+  const [m] = B.shardMeshes(bowl, null);
+  return { mesh: R.upload(m.v, m.idx), centre: m.centre };
+}
+function syncMeshes() {
+  if (cache.version !== st.version) {
+    cache.version = st.version;
+    for (const s of cache.shards) s.mesh.dispose();
+    cache.shards = [];
+    if (cache.whole) { cache.whole.mesh.dispose(); cache.whole = null; }
+    if (st.meshes) cache.shards = st.meshes.map((m) => ({ mesh: R.upload(m.v, m.idx), centre: m.centre }));
+    else cache.whole = wholeMesh(st.bowl);
+  }
+  // bowls on the bench
+  for (const [bowl, e] of cache.shelf) if (!st.retired.includes(bowl)) { e.mesh.dispose(); cache.shelf.delete(bowl); }
+  for (const bowl of st.retired) if (!cache.shelf.has(bowl)) cache.shelf.set(bowl, wholeMesh(bowl));
+}
+
+// ---- camera
+const cam = { ...(VIEWS[VIEW] || VIEWS.front) };
+const user = { az: cam.az, el: cam.el, dist: cam.dist };
+let macro = VIEW === 'macro' ? 1 : 0, macroTarget = [0.05, 0.06, 0.03], macroPick = -1;
+
+function goldSpot(bowl) {
+  // a point on the newest gold seam that faces the front, for the macro camera to look at
+  let best = null, bs = -1e9;
+  for (let e = 0; e < bowl.nCell * 2; e++) {
+    if (Number.isNaN(bowl.seamT[e]) || bowl.seamGen[e] !== bowl.gen) continue;
+    const c = e >> 1, i = c % B.NT, j = (c / B.NT) | 0;
+    if (j < B.NV * 0.45) continue;
+    const p = B.outerPoint(bowl, B.nodeIndex(i + 1, j + 1));
+    const s = p[2] * 2 + p[1] * 3 - Math.abs(p[0]) * 0.5;
+    if (s > bs) { bs = s; best = p; }
+  }
+  return best;
+}
+
+function cameraNow(dt) {
+  // macro: after a mend, with nobody touching, the camera drifts in close over the gold
+  const wantMacro = VIEW === 'macro' || (st.phase === 'rest' && st.bowl.gen > 0 && clock - lastMend > IDLE_MACRO && clock - lastInput > 4);
+  macro += ((wantMacro ? 1 : 0) - macro) * Math.min(1, dt * (wantMacro ? 0.35 : 1.6));
+  if (macroPick !== st.version) { macroPick = st.version; const g = goldSpot(st.bowl); if (g) macroTarget = [g[0], g[1] - 0.004, g[2]]; }
+  const e = macro * macro * (3 - 2 * macro);
+  const mAz = Math.atan2(macroTarget[0], macroTarget[2]) + 0.25 * Math.sin(clock * 0.11);
+  const az = user.az + (mAz - user.az) * e;
+  const el = user.el + (0.42 - user.el) * e;
+  const dist = user.dist + (0.15 - user.dist) * e;
+  const tgt = [macroTarget[0] * e, cam.ty + (macroTarget[1] - cam.ty) * e, macroTarget[2] * e];
+  const eye = [tgt[0] + dist * Math.sin(az) * Math.cos(el), tgt[1] + dist * Math.sin(el), tgt[2] + dist * Math.cos(az) * Math.cos(el)];
+  const fov = (cam.fov + (20 - cam.fov) * e) * Math.PI / 180;
+  return { eye, tgt, fov, az, focus: dist, aperture: 9 + 10 * e };
+}
+
+// ---- picking: the bowl node under the pointer, from the grid nodes projected to the screen
+function pick(x, y) {
+  if (st.phase !== 'rest' || !lastCam) return null;
+  const vp = M.multiply(lastCam.proj, lastCam.view);
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  const bowl = st.bowl, eye = lastCam.eye;
+  let best = null, bz = 1e9;
+  const tryArr = (arr, nrm, sign) => {
+    for (let n = 0; n < bowl.nNode; n++) {
+      const px = arr[n * 3], py = arr[n * 3 + 1] + cycle.LIFT, pz = arr[n * 3 + 2];
+      // facing the camera?
+      const f = (nrm[n * 3] * (eye[0] - px) + nrm[n * 3 + 1] * (eye[1] - py) + nrm[n * 3 + 2] * (eye[2] - pz));
+      if (f * sign <= 0) continue;
+      const cx = vp[0] * px + vp[4] * py + vp[8] * pz + vp[12], cy = vp[1] * px + vp[5] * py + vp[9] * pz + vp[13], cw = vp[3] * px + vp[7] * py + vp[11] * pz + vp[15];
+      const sx = (cx / cw * 0.5 + 0.5) * W, sy = (0.5 - cy / cw * 0.5) * H;
+      const d2 = (sx - x) ** 2 + (sy - y) ** 2;
+      if (d2 > 64 || cw > bz) continue;
+      bz = cw; best = { node: n, p: [px, py, pz] };
+    }
+  };
+  tryArr(bowl.nodesO, bowl.nrmO, 1);
+  tryArr(bowl.nodesI, bowl.nrmI, 1);
+  return best;
+}
+
+// ---- input: tap or click strikes, drag turns, wheel or pinch comes closer, Space steps
+const ptrs = new Map();
+let drag = null;
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  drag = { x: e.clientX, y: e.clientY, az: user.az, el: user.el, moved: false, pinch: ptrs.size === 2 ? pinchDist() : 0, dist: user.dist };
+  lastInput = clock;
+});
+function pinchDist() { const [a, b] = [...ptrs.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); }
+canvas.addEventListener('pointermove', (e) => {
+  if (!ptrs.has(e.pointerId) || !drag) return;
+  ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  lastInput = clock;
+  if (ptrs.size === 2 && drag.pinch) { user.dist = clamp(drag.dist * drag.pinch / pinchDist(), 0.16, 1.0); drag.moved = true; return; }
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.hypot(dx, dy) > 6) drag.moved = true;
+  if (drag.moved) {
+    // leave macro by taking the camera where it is now
+    if (macro > 0.02) { Object.assign(user, { az: lastCam.az, el: user.el, dist: user.dist }); drag.az = user.az - dx * 0.008; macro = 0; }
+    user.az = drag.az - dx * 0.008;
+    user.el = clamp(drag.el + dy * 0.006, 0.03, 1.2);
+  }
+});
+const endPtr = (e) => {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if (drag && !drag.moved && ptrs.size === 0) {
+    const r = canvas.getBoundingClientRect();
+    const h = pick(e.clientX - r.left, e.clientY - r.top);
+    if (h) {
+      const d = [h.p[0] - lastCam.eye[0], h.p[1] - lastCam.eye[1], h.p[2] - lastCam.eye[2]], l = Math.hypot(...d);
+      cycle.strike(h.node, d.map((x) => x / l));
+    } else if (st.phase !== 'rest') cycle.step(lastCam.az);
+  }
+  if (ptrs.size === 0) drag = null;
+  lastInput = clock;
+};
+canvas.addEventListener('pointerup', endPtr);
+canvas.addEventListener('pointercancel', endPtr);
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); user.dist = clamp(user.dist * Math.exp(e.deltaY * 0.001), 0.16, 1.0); lastInput = clock; macro = 0; }, { passive: false });
+addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyS') { e.preventDefault(); cycle.step(lastCam ? lastCam.az : 0); lastInput = clock; }
+});
+hud.step.addEventListener('click', () => { cycle.step(lastCam ? lastCam.az : 0); lastInput = clock; });
+hud.sound.addEventListener('click', () => {
+  const on = sound.toggle();
+  hud.sound.textContent = on ? 'Sound on' : 'Enable sound';
+  hud.sound.setAttribute('aria-pressed', on);
+});
+const STEP_LABEL = { rest: 'Break', crack: 'Gather', fall: 'Gather', broken: 'Gather', gather: 'Mend', hold: 'Mend', mend: 'Finish' };
+function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
+
+// ---- size and resolution
+let scale = SCALE.start;
+function sizeCanvas() {
+  const w = Math.round(canvas.clientWidth * DPR), h = Math.round(canvas.clientHeight * DPR);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+}
+
+// ---- the frame
+let lastCam = null, last = performance.now(), acc = 0, shadowVersion = -1, frameMs = 16, frames = 0;
+function buildFrame(dt) {
+  syncMeshes();
+  const c = cameraNow(dt);
+  const W = canvas.width, H = canvas.height;
+  const w = Math.max(64, Math.round(W * scale)), h = Math.max(64, Math.round(H * scale));
+  const proj = M.perspective(c.fov, W / H, 0.02, 4.0), view = M.lookAt(c.eye, c.tgt, [0, 1, 0]);
+  lastCam = { ...c, proj, view };
+  const objects = statics.slice();
+  // bench bowls
+  st.retired.forEach((bowl, k) => {
+    const e = cache.shelf.get(bowl);
+    if (!e) return;
+    const x = SHELF_X[k + (3 - st.retired.length)];
+    const rot = quat.axisAngle([0, 1, 0], 0.7 + k * 2.1);
+    const p = [x, BENCH.top + cycle.LIFT, BENCH.z];
+    // centre is in the bowl's own frame: model = place * rotate * (shift by centre)
+    const m = M.multiply(quat.toMat(rot, p), M.multiply(translate(e.centre), M.identity()));
+    objects.push({ mesh: e.mesh, model: m, centre: e.centre, mat: 0, seed: bowl.seed, noShadow: true });
+  });
+  if (cache.whole) {
+    objects.push({ mesh: cache.whole.mesh, model: translate([cache.whole.centre[0], cache.whole.centre[1] + cycle.LIFT, cache.whole.centre[2]]), centre: cache.whole.centre, mat: 0, seed: st.bowl.seed, flow: 2 });
+  } else {
+    for (const p of cycle.pieces()) {
+      const e = cache.shards[p.i];
+      if (!e) continue;
+      objects.push({ mesh: e.mesh, model: p.model, centre: e.centre, mat: 0, seed: st.bowl.seed, hidden: p.hidden, forceGold: p.gold ? 1 : 0, fillShow: st.fillShow, flow: st.flow, crack: st.crack });
+    }
+  }
+  const sv = st.version * 1000 + st.retired.length;
+  const dirty = st.moving || shadowVersion !== sv || st.phase === 'mend';
+  shadowVersion = sv;
+  hud.step.textContent = STEP_LABEL[st.phase] || 'Break';
+  return { w, h, cam: { view, proj, eye: c.eye, near: 0.02, far: 4.0, focus: c.focus, aperture: c.aperture }, objects, shadowsDirty: dirty, time: clock, debug: DEBUG };
+}
+function translate(p) { const m = M.identity(); m[12] = p[0]; m[13] = p[1]; m[14] = p[2]; return m; }
+
+const STEP = 1 / 60;
+function tick(now) {
+  requestAnimationFrame(tick);
+  sizeCanvas();
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  frameMs = frameMs * 0.9 + dt * 1000 * 0.1;
+  if (FIXED_T === null) {
+    acc += dt;
+    let n = 0;
+    while (acc >= STEP && n++ < 4) { clock += STEP; cycle.update(STEP, { idle: clock - lastInput > 3.5 && !drag, viewAz: lastCam ? lastCam.az : 0 }); acc -= STEP; }
+    if (acc > STEP) acc = 0;
+    // background work: one step of making the bench bowls per frame
+    if (shelfJob && clock > 0.6 && !st.moving) { if (shelfJob.next().done) shelfJob = null; }
+    // adaptive resolution: keep the frame under about 20 ms
+    if (++frames > 30) {
+      if (frameMs > 22 && scale > SCALE.min) { scale = Math.max(SCALE.min, scale * 0.9); frames = 0; }
+      else if (frameMs < 14 && scale < SCALE.max) { scale = Math.min(SCALE.max, scale * 1.06); frames = 0; }
+    }
+  }
+  R.draw(buildFrame(dt));
+  if (hud.load) { hud.load.remove(); hud.load = null; document.body.classList.add('ready'); }
+}
+
+// ?t=<seconds>: run the bowl's life to that moment, then hold it
+if (FIXED_T !== null) {
+  while (shelfJob && !shelfJob.next().done);
+  shelfJob = null;
+  const n = Math.round(FIXED_T / STEP);
+  for (let k = 0; k < n; k++) { clock += STEP; cycle.update(STEP, { idle: true, viewAz: 0 }); }
+  scale = 1;
+}
+requestAnimationFrame(tick);
+
+// test handles
+window.__k = { cycle, st, B, user, get scale() { return scale; }, set scale(v) { scale = v; }, get frameMs() { return frameMs; }, get cam() { return lastCam; }, pick, R, VIEWS };
