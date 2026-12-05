@@ -75,6 +75,11 @@ Weakest three, from strips of consecutive pictures and full-size stills:
 
 Also: link-preview picture (`share/og.jpg`, the pour) and a home page card.
 
+## Round 5 (5 Dec 2026, after Sam's screen recording)
+Sam: "there can be black spots and the depth of field is really aggressive so it's difficult to see clearly". His recording has a black picture in the middle of the film.
+1. **Black pictures.** The film picks its resolution to suit the machine, and each change of size laid the desk out again from nothing. Until that finished, the screen was blank, and a picture finished in that gap had no desk behind the clay (black). A test that reads the screen every frame for 40 s of live play counted 34 black frames at 1920×1080. Now the last finished picture stays on screen while the desk is laid out again, no new picture starts until the desk is ready, and a picture half drawn at the old size is dropped. The same test now counts 0 black frames at 1920×1080 and at 1280×720.
+2. **The lens blur.** The aperture was so wide (2.4) that even the far side of the clay went soft, and the tools in front were smears. It is now 1.0: all of the clay is sharp, the tools in front read as tools, and the wall and spare clay behind still fall away softly. A before-and-after pair at the pour and the rocket is how it was judged.
+
 ## Still open
 - On this PC's Intel UHD 615 the film plays at about half resolution and is soft; paused pictures
   refine to sharp. Not seen on a stronger GPU or a real phone.

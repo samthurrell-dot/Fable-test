@@ -116,11 +116,16 @@ export async function createRenderer(canvas) {
     return f;
   };
 
-  let W = 0, H = 0, T = null;
+  let W = 0, H = 0, T = null, hold = null, stale = false;
   function resize(w, h) {
     if (w === W && h === H) return false;
     W = w; H = h;
-    if (T) for (const k in T) if (T[k] instanceof WebGLTexture) gl.deleteTexture(T[k]);
+    // keep the last finished picture on screen while the set is laid out again at the new size
+    // (it used to go black for a moment every time the resolution followed the machine)
+    // (two changes of size in a row: the picture on screen is still the old one, keep it)
+    if (T && !stale && shown >= 0) { if (hold) gl.deleteTexture(hold); hold = T.present; }
+    if (T) for (const k in T) if (T[k] instanceof WebGLTexture && T[k] !== hold) gl.deleteTexture(T[k]);
+    stale = true; job = null;   // a picture half drawn at the old size is dropped
     T = {};
     T.setDirect = createTexture(gl, W, H, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
     T.setRoom = createTexture(gl, W, H, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
@@ -244,24 +249,27 @@ export async function createRenderer(canvas) {
     const fc = job.u.uBound;
     const focus = Math.hypot(fc[0] - CAMERA.eye[0], Math.min(fc[1], 2.0) - CAMERA.eye[1], fc[2] - CAMERA.eye[2]);
     bindTex(0, T.pic);
-    draw(progs.dof, { uSrc: 0, uTexel: [2 / W, 2 / H], uFocus: focus, uAperture: 2.4 }, T.fBlur, W >> 1, H >> 1);
+    draw(progs.dof, { uSrc: 0, uTexel: [2 / W, 2 / H], uFocus: focus, uAperture: 1.0 }, T.fBlur, W >> 1, H >> 1);
     bindTex(0, T.pic); bindTex(1, T.blur);
     draw(progs.final, { uSharp: 0, uBlur: 1, uExposure: 1.15 * p.flicker, uPic: job.n }, T.fPresent, W, H);
     if (job.pass === 0) refined = 0;
+    if (hold) { gl.deleteTexture(hold); hold = null; }
+    stale = false;
     lastPose = p; shown = job.n; job = null;
   }
   let shown = -1;
 
   function present(cw, ch) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cw, ch);
-    bindTex(0, T.present);
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND);   // (the set's slices leave these on between steps)
+    bindTex(0, hold || T.present);
     gl.useProgram(progs.blit.program); setUniforms(gl, progs.blit, { uSrc: 0, uSharpen: Math.min(0.25, Math.max(0, (cw / W - 1) * 0.2)) });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
   return {
     gl, resize, setStep, startPicture, clayStep, present, refine,
-    get busy() { return !!job; }, get shown() { return shown; }, get setReady() { return setPasses >= SET_PASSES; }, get setProgress() { return (setPasses * SET_SLICES + setSlice) / (SET_PASSES * SET_SLICES); },
+    get busy() { return !!job; }, get shown() { return shown; }, get stale() { return stale; }, get setReady() { return setPasses >= SET_PASSES; }, get setProgress() { return (setPasses * SET_SLICES + setSlice) / (SET_PASSES * SET_SLICES); },
     get size() { return [W, H]; },
     ready: (shape) => !!clayProgs[SHAPES[shape]], get refined() { return refined; }, get jobReady() { return !job || !!clayProgs[job.u.uShape]; }, get clayReady() { return clayProgs.filter(Boolean).length; }, get failed() { return clayFailed; },
     // wait for the graphics chip (read one pixel of the screen: a float target cannot be read as bytes)

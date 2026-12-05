@@ -135,6 +135,8 @@ function loop(now) {
     renderer.setStep(); renderer.setStep();
     $('loading').textContent = `Setting out the desk… ${Math.round(renderer.setProgress * 100)}%`;
     if (renderer.setReady) document.body.classList.add('ready');
+    // laying out again after a change of size: keep the last picture up (no black flash)
+    if (renderer.shown >= 0) renderer.present(canvas.width, canvas.height);
     return;
   }
   // resolution follows the machine: a picture should take no more than a twelfth of a second
@@ -148,9 +150,12 @@ function loop(now) {
     if (Math.abs(clamped - scale) > 0.01 && adapts < 6) { scale = clamped; adapts++; layout(); }
     lastAdapt = now; picMs = 0; picCount = 0;
   }
+  // a change of size just now: lay the set out again first (a picture drawn before it is ready
+  // has no desk behind the clay and comes out black)
+  if (!renderer.setReady) { renderer.present(canvas.width, canvas.height); return; }
   const want = picture(filmT);
   // a picture still waiting for its clay's program gives way to the one wanted now
-  if ((!renderer.busy || !renderer.jobReady) && renderer.shown !== want) renderer.startPicture(pose(want), want);
+  if ((!renderer.busy || !renderer.jobReady) && (renderer.shown !== want || (renderer.stale && !renderer.busy))) renderer.startPicture(pose(want), want);
   if (renderer.shown < 0) {
     if (renderer.failed) { showError(renderer.failed); return; }
     $('loading').hidden = false; $('loading').textContent = 'Mixing the clay…';
