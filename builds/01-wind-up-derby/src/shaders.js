@@ -263,7 +263,7 @@ void main() {
     vec3 base = diffuse * (1.0 - metal) + sunSpec(N, V, uSunDir, f0, rough) * sunL + envSpec * envBRDF(f0, rough, NoV) * specOcc;
     if (coat > 0.0) {
       vec3 cf = vec3(0.04);
-      float crough = uKind == 0 ? 0.07 : max(0.05, uRough * 0.5);
+      float crough = uKind == 0 ? 0.07 : (uKind == 1 ? 0.3 : max(0.05, uRough * 0.5));
       vec3 cEnv = (uLight == 2 && uCapture == 0) ? textureLod(uEnv, R, crough * uEnvLod).rgb : roomEnv(R, crough);
       vec3 Fc = envBRDF(cf, crough, NoV);
       base = base * (1.0 - Fc * coat) + coat * (sunSpec(N, V, uSunDir, cf, crough) * sunL + cEnv * Fc * specOcc);

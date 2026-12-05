@@ -85,7 +85,7 @@ function newAttract() {
   mode = 'attract';
   race = createRace(toys, { seed: SEED + Math.floor(Math.random() * 1000) * (FIX_T == null ? 1 : 0) });
   document.body.classList.remove('racing', 'results');
-  shotTime = 0; shotIndex = 0; lastCount = 4; resultsShown = false; photoTaken = false; slowmo = 1; sepia = 0;
+  shotTime = 0; shotIndex = 0; attractName = null; lastCount = 4; resultsShown = false; photoTaken = false; slowmo = 1; sepia = 0;
 }
 function newRace() {
   mode = 'race';
@@ -149,14 +149,14 @@ function chaseShot(r, close) {
   const fl = Math.hypot(f[0], f[2]) || 1;
   const fx = f[0] / fl, fz = f[2] / fl;
   // behind and to the outside of the bend, low
-  const side = 0.55;
+  const side = 0.5;
   const ang = Math.atan2(fz, fx) + Math.PI + side;
-  const dist = close ? 0.115 : 0.165;
+  const dist = close ? 0.14 : 0.2;
   const gy = ground(b.pos[0], b.pos[2]).h;
-  const eye = [b.pos[0] + Math.cos(ang) * dist, gy + (close ? 0.032 : 0.04), b.pos[2] + Math.sin(ang) * dist];
+  const eye = [b.pos[0] + Math.cos(ang) * dist, gy + (close ? 0.04 : 0.052), b.pos[2] + Math.sin(ang) * dist];
   const g2 = ground(eye[0], eye[2]).h;
   eye[1] = Math.max(eye[1], g2 + 0.018);
-  const at = [b.pos[0] + fx * 0.025, b.pos[1] + 0.006, b.pos[2] + fz * 0.025];
+  const at = [b.pos[0] + fx * 0.05, b.pos[1] + 0.004, b.pos[2] + fz * 0.05];
   return { eye, at, focusOn: b.pos };
 }
 function featureShot(name) {
@@ -164,7 +164,29 @@ function featureShot(name) {
   // focus on whichever toy is nearest the place the camera looks at
   let best = null, bd = 1e9;
   for (const r of race.racers) { const d = Math.hypot(r.body.pos[0] - c.at[0], r.body.pos[2] - c.at[2]); if (d < bd) { bd = d; best = r; } }
-  return { eye: c.eye.slice(), at: c.at.slice(), focusOn: bd < 0.25 ? best.body.pos : c.at };
+  const near = bd < 0.3;
+  const at = c.at.slice();
+  if (near && name !== 'wide') { const k = 0.6 * (1 - bd / 0.3); for (let i = 0; i < 3; i++) at[i] += (best.body.pos[i] - at[i]) * k; }
+  return { eye: c.eye.slice(), at, focusOn: near ? best.body.pos : c.at };
+}
+// attract mode: cut to a set-piece camera when a toy is about to pass it, otherwise ride with a toy
+let attractName = null, lastFeature = null;
+function pickAttractShot() {
+  if (shotIndex % 2 === 1) {
+    let best = null, bd = 0.42;
+    for (const name of ['books', 'sugar', 'colander', 'slalom', 'jump', 'start']) {
+      if (name === lastFeature) continue;
+      const c = CAMERAS[name];
+      for (const r of race.racers) {
+        // look a little ahead of the toy: where will it be in a second or two?
+        const ahead = [r.body.pos[0] + r.body.v[0] * 1.2, r.body.pos[2] + r.body.v[2] * 1.2];
+        const d = Math.hypot(ahead[0] - c.at[0], ahead[1] - c.at[2]);
+        if (d < bd) { bd = d; best = name; }
+      }
+    }
+    if (best) { lastFeature = best; return best; }
+  }
+  return 'chase';
 }
 function cameraUpdate(dt, t) {
   let shot;
@@ -173,9 +195,8 @@ function cameraUpdate(dt, t) {
   if (VIEW !== 'chase') shot = featureShot(VIEW);
   else if (mode === 'attract') {
     shotTime += dt;
-    if (shotTime > ATTRACT_SHOT) { shotTime = 0; shotIndex = (shotIndex + 1) % attractShots.length; }
-    const name = attractShots[shotIndex];
-    shot = name === 'chase' ? chaseShot(race.racers[(shotIndex + 1) % 4], false) : featureShot(name);
+    if (shotTime > ATTRACT_SHOT || !attractName) { shotTime = 0; shotIndex++; attractName = pickAttractShot(); }
+    shot = attractName === 'chase' ? chaseShot(race.racers[shotIndex % 4], false) : featureShot(attractName);
   } else if (finishFreeze > 0 || (race.phase === 'race' && nearFinish())) {
     shot = featureShot('finish');
     shot.focusOn = [linePoint(0)[0], 0.01, linePoint(0)[1]];

@@ -217,7 +217,7 @@ export function buildProps() {
   // table
   const tt = paintTable();
   const tm = tableMesh();
-  add('table', tm.top, { kind: 'wood', tex: tt.tex, data: tt.data, rough: 0.42, coat: 0.25, uvScale: [1, 1] }, { lightmap: 'table' });
+  add('table', tm.top, { kind: 'wood', tex: tt.tex, data: tt.data, rough: 0.46, coat: 0.16, uvScale: [1, 1] }, { lightmap: 'table' });
   add('table edge', tm.edge, { kind: 'wood', tex: tt.tex, data: tt.data, rough: 0.5 }, { lightmap: 'none' });
 
   // books: two in the stack, two leaning as ramps

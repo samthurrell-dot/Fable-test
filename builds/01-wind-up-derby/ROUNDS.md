@@ -8,3 +8,10 @@ Light is baked on the GPU at load (about 1.7 s on this PC): a table atlas of roo
 Checked: a full race (seed 3, headless) finishes all four toys between 52 and 63 s. The start view had been too dark: the window was widened and the sun moved so the start tape sits in the sun patch.
 
 Not yet checked: a real phone, sound by ear, the duck's legs in motion.
+
+## Round 1 (5 Dec 2026)
+Three weakest things, from screenshots of the chase, colander, books and sugar views:
+1. The attract mode cut to set-piece cameras on a timer, so the colander and sugar shots were often empty table. Now it cuts to a set piece only when a toy will reach it in the next second or so, and the shot pans a little towards the nearest toy.
+2. The chase camera sat so close behind the toy that the bird filled the frame and hid the course. It now sits further back and higher, and looks ahead of the toy.
+3. The sugar shot faced the window and the varnished table glared white. The table's coat is thinner and rougher, and the sugar camera now looks away from the window, so the grains catch the sun from behind the lens.
+Also: a darker scrim behind the title so the hint reads over the bright wall.

@@ -38,8 +38,8 @@
   #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; opacity: 0; transition: opacity 1.2s ease; }
   .ready #scene { opacity: 1; }
   .shade { text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55), 0 0 2px rgba(0, 0, 0, 0.45); }
-  body::before { content: ''; position: fixed; left: 0; top: 0; width: min(100vw, 640px); height: 150px; pointer-events: none; z-index: 0;
-    background: radial-gradient(ellipse at 0 0, rgba(20, 13, 8, 0.55), rgba(20, 13, 8, 0) 70%); }
+  body::before { content: ''; position: fixed; left: 0; top: 0; width: min(100vw, 680px); height: 170px; pointer-events: none; z-index: 0;
+    background: radial-gradient(ellipse at 0 0, rgba(20, 13, 8, 0.7), rgba(20, 13, 8, 0.35) 45%, rgba(20, 13, 8, 0) 72%); }
   header { z-index: 1; position: fixed; left: max(20px, env(safe-area-inset-left)); top: max(16px, env(safe-area-inset-top)); pointer-events: none; max-width: min(70vw, 520px); }
   h1 { margin: 0; font-weight: 600; font-size: 22px; }
   header p { margin: 4px 0 0; font-size: 15px; font-style: italic; color: var(--soft); line-height: 1.3; }
