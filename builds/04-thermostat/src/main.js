@@ -210,6 +210,10 @@ resize();
 
 const ALL = lcd.segments.map((s) => s.name);
 let testUntil = -1;
+const light = { warm: 0.5, cloud: 1, flash: 0, bolt: false };
+const LIGHTNING = lcd.index('lightning');
+const mix = (a, b, t) => a + (b - a) * t;
+const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 function frame(ms) {
   const now = FIXED_T !== null ? FIXED_T : ms / 1000;
   const dt = FIXED_T !== null ? 1 / 60 : Math.min(0.1, now - lastNow || 1 / 60);
@@ -241,11 +245,24 @@ function frame(ms) {
   const c = camera(aspect);
   const pointer = -((GAUGE.start + (dial.T / 40) * GAUGE.sweep) * Math.PI) / 180;
   const ring = pointer + (GAUGE.start * Math.PI) / 180;
-  const sig = [c.pos.map((v) => v.toFixed(4)).join(), dial.T.toFixed(4), canvas.width, canvas.height, SCALE.toFixed(2)].join('|');
+  // the window light follows the season on the dial: low, cool and dim in winter, high and warm
+  // in summer, greyer under the rain clouds; the LCD's lightning flashes the room
+  const warmGoal = smooth01(dial.d / 40);
+  const cloudGoal = dial.d >= 26 && dial.d <= 28 ? 0.62 : dial.d >= 7 && dial.d <= 15 ? 0.8 : 1;
+  const le = FIXED_T !== null ? 1 : 1 - Math.exp(-dt * 1.6);
+  light.warm += (warmGoal - light.warm) * le; light.cloud += (cloudGoal - light.cloud) * le;
+  const bolt = lcd.target[LIGHTNING] > 0 && now >= testUntil;
+  if (bolt && !light.bolt) light.flash = 1;
+  light.bolt = bolt;
+  light.flash = FIXED_T !== null ? 0 : light.flash * Math.exp(-dt * 4.5);
+  const w = light.warm, kmul = (0.84 + 0.3 * w) * light.cloud * (1 + 1.6 * light.flash);
+  const keyCol = [mix(0.86, 1.07, w) * kmul, mix(0.93, 0.98, w) * kmul, mix(1.07, 0.85, w) * kmul].map((v, i) => v + light.flash * [0.5, 0.55, 0.7][i]);
+  const key = normalize([-0.55, mix(0.4, 0.86, w), 0.56]);
+  const sig = [c.pos.map((v) => v.toFixed(4)).join(), dial.T.toFixed(4), canvas.width, canvas.height, SCALE.toFixed(2), keyCol.map((v) => v.toFixed(3)).join()].join('|');
   const moving = sig !== lastSig;
   if (moving || lcdChanged) {
     const t0 = performance.now();
-    R.draw({ cam: c, ring, pointer, key: KEY, time: now, exposure: 1.0, scale: FIXED_T !== null ? 1 : SCALE });
+    R.draw({ cam: c, ring, pointer, key, keyCol, time: now, exposure: 1.0, scale: FIXED_T !== null ? 1 : SCALE });
     lastSig = sig;
     // adaptive resolution from the time between frames while drawing every frame
     if (FIXED_T === null) {

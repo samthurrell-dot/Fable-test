@@ -30,6 +30,7 @@ uniform float uRing;          // ring turn (radians, world: counter-clockwise po
 uniform float uPointerAng;    // where the ring's pointer is (world radians)
 uniform sampler2D uOn, uGhost, uPrint, uWall;
 uniform vec3 uKeyDir;         // toward the window light
+uniform vec3 uKeyCol;         // its colour and strength (follows the season on the dial)
 uniform float uTime;
 out vec4 o;
 
@@ -67,7 +68,7 @@ vec3 env(vec3 d) {
     float win = softRect(w, vec2(0.36, 0.48), 0.03);
     float bars = (1.0 - smoothstep(0.008, 0.016, abs(w.x))) + (1.0 - smoothstep(0.008, 0.016, abs(w.y - 0.06)));
     vec3 sky = mix(vec3(5.2, 5.5, 6.0), vec3(7.5, 7.3, 6.8), smoothstep(-0.4, 0.4, w.y));
-    c = mix(c, sky * (1.0 - 0.92 * clamp(bars, 0.0, 1.0)), win);
+    c = mix(c, sky * uKeyCol * (1.0 - 0.92 * clamp(bars, 0.0, 1.0)), win);
   }
   // the photographer's soft box, just above and left of the camera: a sheen on the glass
   vec3 b = normalize(vec3(-0.22, 0.26, 0.94));
@@ -91,7 +92,7 @@ vec3 env(vec3 d) {
 vec3 irradiance(vec3 n, float sh) {
   vec3 k = normalize(uKeyDir);
   float wrap = clamp((dot(n, k) + 0.12) / 1.12, 0.0, 1.0);
-  vec3 key = vec3(1.0, 0.97, 0.92) * 1.55 * wrap * sh;
+  vec3 key = uKeyCol * 1.55 * wrap * sh;
   vec3 amb = mix(vec3(0.11, 0.10, 0.095), vec3(0.21, 0.205, 0.20), 0.5 + 0.5 * n.y) + vec3(0.12, 0.115, 0.11) * max(0.0, dot(n, normalize(vec3(0.75, 0.15, 0.65))));
   return key + amb;
 }

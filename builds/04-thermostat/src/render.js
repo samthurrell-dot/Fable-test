@@ -89,7 +89,7 @@ export function createRenderer(canvas) {
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, wallTex);
     setUniforms(gl, progs.scene, {
       uRes: [w, h], uCamPos: f.cam.pos, uCamX: f.cam.x, uCamY: f.cam.y, uCamZ: f.cam.z, uTanHalf: f.cam.tanHalf,
-      uRing: f.ring, uPointerAng: f.pointer, uOn: 0, uGhost: 1, uPrint: 2, uWall: 3, uKeyDir: f.key, uTime: f.time,
+      uRing: f.ring, uPointerAng: f.pointer, uOn: 0, uGhost: 1, uPrint: 2, uWall: 3, uKeyDir: f.key, uKeyCol: f.keyCol, uTime: f.time,
     });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

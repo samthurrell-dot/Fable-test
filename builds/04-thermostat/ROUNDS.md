@@ -70,3 +70,17 @@ power-on, a turn to 40 with the keyboard, and 3 s of frame timing at 1920x1080 (
    1980s did, all 259 segments at once for 0.8 s, which also shows the whole world it can draw
    before it settles to the season. Finding all nine runs the test again, longer.
 Checked: sound on (detent clicks, piezo chirp, tunes) throws no errors.
+
+## Round 4: the room lives through the year too
+Stills at 1, 27 (before and during a lightning frame) and 38 degrees at 1280x720, and the angled view.
+1. **Only the LCD knew the season**: the room around it was the same at 0 and 40. The window light
+   now follows the dial: low, cool and dimmer in winter (the device's shadow falls long and blue),
+   high and warm in summer (a short, warm shadow), greyer while the LCD's rain clouds are up.
+2. **The storm happened only on the LCD**: now each lightning frame flashes the real room, so the
+   wall, the steel and the glass all jump for a moment (but not during the power-on test).
+3. **The light changed in steps** at each degree: it now eases over about half a second, so
+   turning the ring quickly sweeps the light smoothly.
+Measured: 1920x1080 holds 56-57 fps at full scale on the UHD 615 (the light is two uniforms).
+Not done: segments that are never on together still share space in places (the pond, the tree's
+blossom and leaves, the secrets' frames). A real panel could not do that; it shows in the power-on
+test and faintly in the ghosts.
