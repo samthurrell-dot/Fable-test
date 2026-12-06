@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 6 Dec 2026 (02 round 7: no stalls; 04 round 7: secrets are puzzles; diaries brought up to round 7, with "Where I still needed a person" in `DIARY.md`)
+Last updated: 6 Dec 2026 (02 round 7: no stalls; 04 round 7: secrets are puzzles; diaries brought up to round 7, with "Where I still needed a person" in `DIARY.md`; new skill `skills/build-checking` and probe `tools/bench/first-minute.js`)
 
 ## Done
 - [x] Reviewed the 15 Maker Skool prompts and the video of results.

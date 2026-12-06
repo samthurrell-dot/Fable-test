@@ -88,6 +88,7 @@ class Page:
 
 
 def main():
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')   # page text may hold any character
     ap = argparse.ArgumentParser()
     ap.add_argument('url')
     ap.add_argument('--size', default='1280x720')

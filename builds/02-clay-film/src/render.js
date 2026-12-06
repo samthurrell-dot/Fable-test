@@ -86,6 +86,10 @@ export async function createRenderer(canvas) {
   // side by side (one after another took over half a minute on a laptop chip, and the film stood
   // still at every new shape while it waited). Each is ready on its own; a picture whose clay is
   // not ready yet waits, and the last picture stays on screen.
+  // (Measured on a first visit, with nothing saved by the driver: all at once, the film plays from
+  // about 28 s; the desk and the ball first, then the rest, gave a still picture at 19 s but a
+  // playing film only at 41 s, because the driver builds and draws in one queue. A second visit
+  // plays from about 11 s: the driver keeps what it built.)
   const clayProgs = [];
   let clayFailed = null;
   const clayBuilds = [0, 1, 2, 3, 4, 5].map((i) => createProgramsAsync(gl, { c: [QUAD_VS, clayFS(i)] }).then((r) => {

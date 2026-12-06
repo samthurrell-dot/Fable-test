@@ -179,6 +179,12 @@ with two or three options, would have cost him a minute and might have saved a r
    01–04).
 4. Ask Sam early when a choice is about feel, with options to pick from, instead of guessing.
 
+These are now a skill, `skills/build-checking`, with a general first-minute probe
+(`tools/bench/first-minute.js`) that works on any build. Testing the probe on the clay film proved
+the point at once: run with a fresh browser profile, it showed that a first visit waits about half
+a minute before the film plays, which every check of mine had missed, because my test profile had
+kept the compiled programs from dozens of runs.
+
 ## Where I would take the set next
 - Each build's own list is at the end of its diary.
 - Run the right bench after every round, not only after Sam finds something, and the cold-start

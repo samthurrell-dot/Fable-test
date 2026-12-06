@@ -120,6 +120,7 @@ Checked:
 - Buzz, with `navigator.vibrate` recorded: a hard press 68 ms, a light one 32 ms, then 10, 10, 10 as three clicked pieces seated. No page errors.
 
 ## Still open
+- **Slow on a phone-sized screen (found 6 Dec 2026 by `tools/bench/first-minute.js`, fresh profile, 390×844 at 3× pixels):** the page froze for 3.2 s at the start, then frames were often 100–350 ms apart for the first 40 s. Not yet looked into; check the phone resolution scale first.
 - Not checked on a real phone or a strong GPU; sound checked for errors, not by ear.
 - Crack hairlines alias a little before the pieces part.
 - Pieces in a heap do not all go to sleep; the 3.2 s cut-off hides it.

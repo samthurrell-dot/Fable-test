@@ -91,6 +91,13 @@ numbers were to blame. They were not, and the stall was older than them: it had 
    After: a mouse drag on "throw" mid-play went 4.8 → 7.1 and the film jumped to the rocket; a finger
    drag on "tip" on a 390 px phone went 0.45 → 0.52 and the pour's lines lit up under the numbers.
 5. **Did it break anything?** The black-frame bench: still 0 in 40 s at 1920×1080. No page errors.
+6. **A first visit (found later, while writing the checking skill).** Steps 1–5 all used my usual
+   test profile, which had kept the compiled programs from dozens of runs. Run with a fresh profile,
+   a general first-minute probe showed what a first visitor gets: nothing on screen for 26–35 s and
+   the page not moving for up to 17 s, then a film that plays through. Still better than round 6,
+   which on a fresh profile was frozen on the ball at 40 s. Building the desk and ball first gave a
+   picture at 19 s but a playing film only at 41 s, so I kept building everything at once and made
+   the waiting note say a first visit can take half a minute on a laptop.
 
 ![Round 7: on a phone, the opening ball waiting while the clay is built, then the film playing](diary/round7-wait-then-play.jpg)
 ![Round 7: "throw" dragged mid-play to 7.1, with the numbers pinned at the top of the script](diary/round7-pinned-drag.jpg)
@@ -145,5 +152,5 @@ to change resolution), and the numbers pinned in reach. Still to do:
 4. **A real video** rendered on a machine with Blender or ffmpeg, to sit beside the live version.
 5. Run `tools/bench/clay-black-frames.js` and `tools/bench/clay-stalls.js` after any change to
    sizing, loading or compiling.
-6. **A shorter wait on slow chips**: the opening wait is about 11 s here. Smaller clay programs, or
+6. **A shorter first visit on slow chips**: about half a minute here (8 s on a return visit). Smaller clay programs, or
    a film that starts with the shapes already built and builds the rest in the order they appear.

@@ -18,6 +18,9 @@ let redraw = false;   // a number changed: draw the picture on screen again
 import { createSound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
+// (the first visit builds every clay from scratch, which a laptop's graphics chip takes a while
+// over, and the page may not move meanwhile; later visits are quicker)
+const MIXING = 'Mixing the clay… the first visit can take half a minute on a laptop';
 const Q = new URLSearchParams(location.search);
 const FIX_T = Q.has('t') ? parseFloat(Q.get('t')) : null;
 const FIX_SCALE = Q.has('scale') ? parseFloat(Q.get('scale')) : null;
@@ -246,7 +249,7 @@ function loop(now) {
   if (!started && !paused && !renderer.busy && renderer.shown === want) redraw = true;
   if (renderer.shown < 0) {
     if (renderer.failed) { showError(renderer.failed); return; }
-    $('loading').hidden = false; $('loading').textContent = 'Mixing the clay…';
+    $('loading').hidden = false; $('loading').textContent = MIXING;
   } else if (!started) {
     $('loading').hidden = false; $('loading').classList.add('mixing');
     $('loading').textContent = renderer.clayReady < 6 ? `Mixing the clay · ${renderer.clayReady} of 6` : 'Focusing…';
@@ -349,5 +352,5 @@ window.__bench = (n = 4) => {
 
 layout();
 loadScript().then(() => { if (FIX_T != null) $('stage').classList.add('paused'); if (lastShown >= 0) markShot(pose(lastShown).shot, lastShown); });
-$('loading').textContent = 'Mixing the clay…';
+$('loading').textContent = MIXING;
 createRenderer(canvas).then((r) => { renderer = r; layout(); requestAnimationFrame(loop); }).catch(showError);
