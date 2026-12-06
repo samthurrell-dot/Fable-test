@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The glass lightbulb</title>
+<meta name="description" content="A clear glass filament bulb, path traced live in the browser: real glass with two surfaces, light split into colour, a filament that warms from red to white.">
+<meta property="og:title" content="The glass lightbulb">
+<meta property="og:description" content="A clear glass bulb path traced live in your browser. Press the switch.">
+<meta property="og:image" content="share/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="share/icon.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #050505; overflow: hidden; }
+  body { font: 14px/1.4 "Helvetica Neue", Arial, sans-serif; color: #d9d4cc; -webkit-font-smoothing: antialiased; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #c:active { cursor: grabbing; }
+  .head { position: fixed; left: 20px; top: 16px; pointer-events: none; opacity: 0; transition: opacity 1.2s ease .3s; }
+  .ready .head, .loading .head { opacity: 1; }
+  .head h1 { margin: 0; font-size: 15px; font-weight: 500; letter-spacing: .02em; color: #e8e2d8; }
+  .head p { margin: 3px 0 0; font-size: 13px; color: #8d877e; }
+  button { font: inherit; }
+  #sound { position: fixed; right: 16px; top: 14px; color: #d9d4cc; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.18);
+    border-radius: 999px; padding: 7px 14px; min-height: 36px; cursor: pointer; }
+  #sound:hover { background: rgba(255,255,255,.12); }
+  .controls { position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 18px;
+    padding: 8px 10px 8px 8px; border-radius: 999px; background: rgba(20,19,18,.55); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(8px);
+    opacity: 0; transition: opacity 1s ease .8s; }
+  .ready .controls { opacity: 1; }
+  /* the switch: a little toggle that moves like a real one */
+  #switch { display: flex; align-items: center; gap: 10px; border: 0; background: none; color: #e8e2d8; cursor: pointer; padding: 0; min-height: 40px; }
+  #switch .tog { position: relative; width: 50px; height: 28px; border-radius: 14px; background: #2b2926; box-shadow: inset 0 1px 3px rgba(0,0,0,.6); transition: background .2s; }
+  #switch .tog::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(#f4f0e8, #c9c3b8);
+    box-shadow: 0 1px 3px rgba(0,0,0,.5); transition: transform .14s cubic-bezier(.3,1.4,.6,1); }
+  #switch[aria-pressed=true] .tog { background: #b9772e; }
+  #switch[aria-pressed=true] .tog::after { transform: translateX(22px); }
+  .dim { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #9b958c; }
+  .dim input { width: 120px; accent-color: #d9954a; }
+  @media (max-width: 480px) { .dim input { width: 90px; } .controls { gap: 12px; } .head { left: 14px; } }
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="A clear glass filament lightbulb standing on a dark surface under studio lights."></canvas>
+<div class="head"><h1>The glass lightbulb</h1><p id="hint">Drag to turn it. Press the switch, or Space.</p></div>
+<button id="sound" aria-pressed="false">Enable sound</button>
+<div class="controls">
+  <button id="switch" aria-pressed="false"><span>Switch on</span><i class="tog" aria-hidden="true"></i></button>
+  <label class="dim">Dimmer <input id="dim" type="range" min="0" max="100" value="100" aria-label="Dimmer"></label>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
