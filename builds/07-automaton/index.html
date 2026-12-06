@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The sea automaton</title>
+<meta name="description" content="A hand-cranked wooden automaton on a workbench: cams, a pin wheel and a ratchet drive a boat, a whale, two gulls and a lighthouse. Turn the crank yourself.">
+<meta property="og:title" content="The sea automaton">
+<meta property="og:description" content="A wooden automaton you can crank. Fade the walls to see the cams, or take it apart.">
+<meta property="og:image" content="share/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="share/icon.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #2a2622; overflow: hidden; }
+  body { font: 14px/1.4 "Helvetica Neue", Arial, sans-serif; color: #f1ebe0; -webkit-font-smoothing: antialiased; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .head { position: fixed; left: 20px; top: 16px; pointer-events: none; color: #33291f; }
+  .head h1 { margin: 0; font-size: 15px; font-weight: 500; letter-spacing: .02em; }
+  .head p { margin: 3px 0 0; font-size: 13px; color: #5d5042; max-width: 300px; }
+  button { font: inherit; color: #f1ebe0; background: rgba(30,26,22,.55); border: 1px solid rgba(255,255,255,.22); border-radius: 999px;
+    padding: 7px 14px; min-height: 40px; cursor: pointer; backdrop-filter: blur(6px); white-space: nowrap; }
+  button:hover { background: rgba(60,52,44,.7); }
+  button[aria-pressed=true] { background: #8a5a2b; border-color: #c08a52; }
+  #sound { position: fixed; right: 16px; top: 14px; }
+  .controls { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 10px; }
+  #label { position: fixed; width: min(300px, calc(100vw - 24px)); box-sizing: border-box; padding: 10px 12px; border-radius: 10px;
+    background: rgba(250,245,236,.94); color: #2b241c; box-shadow: 0 6px 24px rgba(0,0,0,.35); pointer-events: none; }
+  #label b { display: block; font-weight: 600; margin-bottom: 2px; }
+  #label span { font-size: 13px; color: #5a4e40; }
+  kbd { font: 11px/1 inherit; padding: 1px 4px; border: 1px solid rgba(255,255,255,.35); border-radius: 3px; }
+  @media (max-width: 480px) { .head { left: 14px; } .head p { max-width: 220px; } .kb { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="A wooden automaton on a workbench: a boat, a whale, two gulls and a lighthouse over painted waves, driven by cams in a plywood box."></canvas>
+<div class="head"><h1>The sea automaton</h1><p id="hint">Grab the crank handle and turn it. Drag elsewhere to look round; tap a part to name it.</p></div>
+<button id="sound" aria-pressed="false">Enable sound</button>
+<div class="controls">
+  <button id="walls" aria-pressed="false">See inside <kbd class="kb">W</kbd></button>
+  <button id="apart" aria-pressed="false">Take apart <kbd class="kb">E</kbd></button>
+</div>
+<div id="label" hidden><b></b><span></span></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
