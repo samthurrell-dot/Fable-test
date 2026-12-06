@@ -8,7 +8,7 @@
 import { buildRoom, MONITOR, WORKS, LAMP, ROOM } from './room.js';
 import { buildGeometry, pickRay } from './geometry.js';
 import { createRenderer } from './render.js';
-import { bakeLight, imageToDataURL, LIGHT } from './bake.js';
+import { bakeLight, bakeLightCPU, imageToDataURL, LIGHT } from './bake.js';
 import { perspective, lookAt, multiply, invert } from '../engine/mat4.js';
 import { createOS } from './os/os.js';
 import { createSound } from './sound.js';
@@ -40,7 +40,7 @@ async function prepareLight() {
   if (q.has('flat')) { const g = new ImageData(1, 1); g.data.set([90, 90, 90, 255]); R.upload('base', g); R.upload('mon', g); return; }
   if (BAKE) {
     loadEl.textContent = 'Baking the light…';
-    const res = await bakeLight(R.gl, geo, R.vao, { passes: BAKE, onProgress: (f) => { loadEl.textContent = `Baking the light… ${Math.round(f * 100)} %`; } });
+    const res = await (q.has('gpu') ? bakeLight : bakeLightCPU)(R.gl, geo, R.vao, { passes: BAKE, samples: BAKE, onProgress: (f) => { loadEl.textContent = `Baking the light… ${Math.round(f * 100)} %`; } });
     R.upload('base', res.base); R.upload('mon', res.mon);
     window.__bake = { ms: res.ms, passes: res.passes, base: () => imageToDataURL(res.base), mon: () => imageToDataURL(res.mon) };
     return;
@@ -51,7 +51,7 @@ async function prepareLight() {
   } catch (e) {
     // no baked images: bake a quick version here so the page still works
     loadEl.textContent = 'Lighting the room…';
-    const res = await bakeLight(R.gl, geo, R.vao, { passes: PHONE ? 8 : 16 });
+    const res = await bakeLightCPU(R.gl, geo, R.vao, { samples: PHONE ? 4 : 8, bounces: 2 });
     R.upload('base', res.base); R.upload('mon', res.mon);
   }
 }

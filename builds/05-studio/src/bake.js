@@ -134,12 +134,72 @@ export async function bakeLight(gl, geo, vao, { passes = 64, onProgress = () => 
   return { ...out, N, ms, passes };
 }
 
+// The same bake on the CPU in workers (src/bakeworker.js). The GPU only draws the position and
+// normal of every texel, which is cheap and safe; the tracing runs in JavaScript. Used to make the
+// shipped bake/*.png offline (tools: ?bake=<samples>&cpu=1) and as the fallback when they are missing.
+export async function bakeLightCPU(gl, geo, vao, { samples = 64, bounces = 3, onProgress = () => {} } = {}) {
+  if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('bake: float targets not supported');
+  const N = geo.atlasSize, t0 = performance.now();
+  const gprog = createProgram(gl, BAKE_VS, GBUF_FS, 'gbuffer');
+  const G = floatTarget(gl, N, 2);
+  gl.viewport(0, 0, N, N); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+  gl.useProgram(gprog.program); gl.bindVertexArray(vao);
+  gl.drawElements(gl.TRIANGLES, geo.chartIndexCount, gl.UNSIGNED_INT, 0);
+  gl.drawArrays(gl.POINTS, geo.vertexStart, geo.vertexCount);
+  const pos = readFloat(gl, G.fb, 0, N), nrm = readFloat(gl, G.fb, 1, N);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  for (const t of G.texs) gl.deleteTexture(t); gl.deleteFramebuffer(G.fb);
+  // the live texels
+  const idx = [];
+  for (let i = 0; i < N * N; i++) if (pos[i * 4 + 3] > 0) idx.push(i);
+  const M = MONITOR;
+  const light = {
+    bulbPos: LAMP.c, bulbI: LIGHT.bulb, ledI: LIGHT.led, sky: LIGHT.sky, glow: LIGHT.glow,
+    leds: LEDS.slice(0, 2).map((l) => ({ a: l.a, b: l.b, n: l.n })),
+    mon: { c: M.c, L: LIGHT.mon, size: [M.w * 0.98, M.h * 0.94] },
+    shade: { c: LAMP.c, r: 0.2, hh: 0.15, Le: [LIGHT.glow, LIGHT.glow * 0.72, LIGHT.glow * 0.45] },
+  };
+  const pt = primTexture(geo.prims);
+  const W = Math.max(1, Math.min(8, navigator.hardwareConcurrency || 4));
+  // interleave texels across workers so each gets an even mix of easy and hard ones
+  const parts = Array.from({ length: W }, () => []);
+  idx.forEach((i, k) => parts[k % W].push(i));
+  const prog = new Array(W).fill(0);
+  const results = await Promise.all(parts.map((list, w) => new Promise((res, rej) => {
+    const wk = new Worker(new URL('./bakeworker.js', import.meta.url));
+    const tex = new Float32Array(list.length * 6);
+    list.forEach((i, k) => { tex.set([pos[i * 4], pos[i * 4 + 1], pos[i * 4 + 2], nrm[i * 4], nrm[i * 4 + 1], nrm[i * 4 + 2]], k * 6); });
+    wk.onmessage = (e) => {
+      if (e.data.progress !== undefined) { prog[w] = e.data.progress; onProgress(prog.reduce((a, b) => a + b, 0) / W, performance.now() - t0); return; }
+      wk.terminate(); res(e.data);
+    };
+    wk.onerror = (e) => { wk.terminate(); rej(new Error('bake worker: ' + e.message)); };
+    wk.postMessage({ prims: pt.data, n: geo.prims.length, light, texels: tex, samples, bounces, seed: w + 1 }, [tex.buffer]);
+  })));
+  const L = {}; for (const k of ['base', 'mon', 'ibase', 'imon']) L[k] = new Float32Array(N * N * 4);
+  parts.forEach((list, w) => {
+    const r = results[w];
+    for (const key in L) { const dst = L[key], src = r[key]; list.forEach((i, k) => { dst[i * 4] = src[k * 3]; dst[i * 4 + 1] = src[k * 3 + 1]; dst[i * 4 + 2] = src[k * 3 + 2]; dst[i * 4 + 3] = 1; }); }
+  });
+  const vy0 = N - geo.vertexRows, out = {};
+  for (const name of ['base', 'mon']) {
+    // direct light: a light filter so shadows stay crisp; bounced light: a wide one (it is soft anyway)
+    const dir = denoise(L[name], pos, nrm, N, vy0, [1, 2, 4, 8]);
+    const ind = denoise(L['i' + name], pos, nrm, N, vy0, [1, 2, 4, 8, 16, 32]);
+    for (let i = 0; i < dir.length; i++) dir[i] += ind[i];
+    dilate(dir, pos, N, 6);
+    out[name] = encode(dir, N);
+  }
+  return { ...out, N, ms: performance.now() - t0, passes: samples, texels: idx.length };
+}
+
 // edge-aware a-trous filter: 5x5 B3-spline taps at steps 1, 2, 4, 8, weighted by normal and position
-function denoise(src, pos, nrm, N, vy0) {
+function denoise(src, pos, nrm, N, vy0, steps = [1, 2, 4]) {
   const k = [1 / 16, 1 / 4, 3 / 8, 1 / 4, 1 / 16];
   let a = src, b = new Float32Array(src.length);
-  for (const step of [1, 2, 4]) {
-    const sigP = 0.012 * step;
+  for (const step of steps) {
+    const sigP = 0.014 * step;
     for (let y = 0; y < N; y++) {
       for (let x = 0; x < N; x++) {
         const i = (y * N + x) * 4;
