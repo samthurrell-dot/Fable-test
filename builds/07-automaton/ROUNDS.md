@@ -69,3 +69,13 @@ what the stills could not:
 **How it was checked:** first-minute check twice on fresh profiles (numbers above; no black frames,
 no errors); stills of the front and taken apart. The 05 light bake was still running on all four
 cores during these runs, so frame rates are low; re-measure when it ends.
+
+## Round 3 (6 Dec 2026)
+1. **The light had no window.** It was a plain directional light, so nothing said "a room with a
+   window". Now the light comes through a four-pane window (a mask in the shader, softer further
+   from the window): the box sits in a pool of window light, the wall and bench fall into soft shade
+   at its edge, and the glazing bars throw soft shadows across the bench.
+2. **On a phone the box sat low and small under a wall of nothing.** In portrait the camera now
+   stands a little closer and lower, so the box rides up the screen and fills more of it.
+3. **Checked by touch at 390×844:** a finger dragged round the crank turned it 12.5 rad; a tap named
+   the guide rail; the whole box and the crank are on screen.

@@ -50,6 +50,17 @@ vec3 roomEnv(vec3 d, float rough) {
   float w = smoothstep(0.55 - rough * 0.6, 0.95, dot(d, normalize(uSunDir + vec3(0.0, 0.05, 0.0))));
   return room + uSunCol * 0.55 * w;
 }
+// ---- the window itself: the light comes through four panes, so its glazing bars and frame throw
+// soft shadows across the bench and the box (the further from the window, the softer)
+float windowMask(vec3 w) {
+  float t = (-75.0 - w.x) / min(uSunDir.x, -0.05);           // the window is in a wall at x = -75
+  vec2 q = (w + uSunDir * t).zy - vec2(70.0, 80.5);           // centre of the opening (the box sits in one pane)
+  float soft = 0.6 + t * 0.025;
+  vec2 half_ = vec2(48.0, 46.0);
+  float open = smoothstep(-soft, soft, half_.x - abs(q.x)) * smoothstep(-soft, soft, half_.y - abs(q.y));
+  float bars = smoothstep(1.1 - soft, 1.1 + soft, abs(q.x)) * smoothstep(0.9 - soft, 0.9 + soft, abs(q.y));
+  return open * bars;
+}
 float shadowAt(vec3 n) {
   vec3 p = vSh.xyz / vSh.w * 0.5 + 0.5;
   if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return 1.0;
@@ -201,7 +212,7 @@ void main() {
   rough = mix(rough, 0.45, pen);
 
   // ---- light: the window (sun through it, soft), the room, and the bench's warm bounce
-  float sh = shadowAt(n);
+  float sh = shadowAt(n) * windowMask(vWorld);
   float ndl = max(dot(n, uSunDir), 0.0);
   float ao = 1.0 - occ * 0.85;
   vec3 diffuse = uSunCol * ndl * sh

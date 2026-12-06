@@ -86,18 +86,20 @@ let drag = null;
 // narrow screens: widen the lens a little and stand back, so the box and the crank still fit across
 function fit() {
   const asp = innerWidth / innerHeight, wide = Math.tan((cam.fov * Math.PI) / 360) * 1.6;   // what 16:10 shows across
-  if (asp >= 1.6) return { fov: cam.fov, dMul: 1 };
+  if (asp >= 1.6) return { fov: cam.fov, dMul: 1, drop: 0 };
   const fov = Math.min(54, cam.fov + (1.6 - asp) * 24);
-  return { fov, dMul: Math.max(1, wide / (Math.tan((fov * Math.PI) / 360) * asp)) };
+  // in portrait the box would sit low with empty wall above: aim lower, so it rides up the screen
+  return { fov, dMul: Math.max(1, wide / (Math.tan((fov * Math.PI) / 360) * asp)) * (asp < 1 ? 0.9 : 1), drop: asp < 1 ? 7 : 0 };
 }
+const aim = () => { const d = fit().drop; return [cam.at[0], cam.at[1] - d, cam.at[2]]; };
 function eyeOf(c) {
-  const ce = Math.cos(c.el), d = c.d * fit().dMul;
-  return [c.at[0] + Math.sin(c.az) * ce * d, c.at[1] + Math.sin(c.el) * d, c.at[2] + Math.cos(c.az) * ce * d];
+  const ce = Math.cos(c.el), d = c.d * fit().dMul, a = aim();
+  return [a[0] + Math.sin(c.az) * ce * d, a[1] + Math.sin(c.el) * d, a[2] + Math.cos(c.az) * ce * d];
 }
 function viewProj(w, h) {
   const eye = eyeOf(cam);
   const proj = R.perspective((fit().fov * Math.PI) / 180, w / h, 2, 600);
-  return { eye, vp: R.multiply(proj, R.lookAt(eye, cam.at, [0, 1, 0])), proj };
+  return { eye, vp: R.multiply(proj, R.lookAt(eye, aim(), [0, 1, 0])), proj };
 }
 function project(p) {
   const { vp } = viewProj(innerWidth, innerHeight);
@@ -106,7 +108,7 @@ function project(p) {
 }
 function rayAt(px, py) {
   // a ray from the camera through a pixel
-  const eye = eyeOf(cam), f = norm(sub(cam.at, eye)), r = norm(cross(f, [0, 1, 0])), u = cross(r, f);
+  const eye = eyeOf(cam), f = norm(sub(aim(), eye)), r = norm(cross(f, [0, 1, 0])), u = cross(r, f);
   const th = Math.tan((fit().fov * Math.PI) / 360), asp = innerWidth / innerHeight;
   const nx = (px / innerWidth) * 2 - 1, ny = 1 - (py / innerHeight) * 2;
   return { o: eye, d: norm([f[0] + r[0] * nx * th * asp + u[0] * ny * th, f[1] + r[1] * nx * th * asp + u[1] * ny * th, f[2] + r[2] * nx * th * asp + u[2] * ny * th]) };
@@ -265,7 +267,7 @@ function frame() {
   const sz = sizes();
   const { eye, vp } = viewProj(sz.w, sz.h);
   for (const p of parts) { const c = p.center; const m = p.matrix; const wx = m[0] * c[0] + m[4] * c[1] + m[8] * c[2] + m[12], wy = m[1] * c[0] + m[5] * c[1] + m[9] * c[2] + m[13], wz = m[2] * c[0] + m[6] * c[1] + m[10] * c[2] + m[14]; p.dist = Math.hypot(wx - eye[0], wy - eye[1], wz - eye[2]); }
-  const focus = Math.hypot(...sub(cam.at, eye));
+  const focus = Math.hypot(...sub(aim(), eye));
   const lampFacing = Math.max(0, Math.cos(s.lamp - Math.atan2(-(eye[2] - LANTERN.z), eye[0] - LANTERN.x)));
   lastFrame = { w: sz.w, h: sz.h, vp, eye, ...LIGHT, time: FIXED_T ?? now - t0, wallFade: state.walls, selected: state.selected,
     focus, aperture: 1.2, near: 2, far: 600, exposure: 0.9, lines, lampGlow: 0.6 + 2.2 * Math.pow(lampFacing, 6) };
