@@ -140,7 +140,7 @@ export function setSeesaw(tilt) {
 setSeesaw(SEESAW.restUp);
 
 // Spilled sugar on the far bend: the ground is the table, but rolling is hard and grip poor.
-export const SUGAR = { x: 0.95, z: 0.0, rx: 0.075, rz: 0.16 };
+export const SUGAR = { x: 0.95, z: 0.0, rx: 0.085, rz: 0.21 };
 
 // The colander on two tins.
 export const COLANDER = { x: 0.46, z: 0.40, r: 0.12, tinR: 0.038, tinH: 0.078, tinDz: 0.118 };
@@ -173,7 +173,7 @@ export function ground(x, z, y = 1e9, r = 0) {
     tag = best.tag; roll = best.roll ?? 1; grip = best.grip ?? 1;
   } else {
     const ex = (x - SUGAR.x) / SUGAR.rx, ez = (z - SUGAR.z) / SUGAR.rz;
-    if (ex * ex + ez * ez < 1) { tag = 'sugar'; roll = 7; grip = 0.55; }
+    if (ex * ex + ez * ez < 1) { tag = 'sugar'; roll = 10; grip = 0.55; }
   }
   if (Math.abs(x) > COURSE.tableHalf[0] || Math.abs(z) > COURSE.tableHalf[1]) h = -2;
   return { h, n, tag, roll, grip };

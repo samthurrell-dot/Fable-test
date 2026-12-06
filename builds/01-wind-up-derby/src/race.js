@@ -15,6 +15,8 @@ export const SPRING = {
   slipAfter: 0.42,      // seconds tight before it slips
   slipTo: 0.08,         // what is left after a slip
   clicks: 14,           // ratchet clicks over a full wind
+  sweet: [0.9, 1.0],    // let go inside this band for a perfect wind: a stronger run on this spring
+  boost: 0.14,          // extra drive from a perfect wind (top speed gets half of it)
 };
 const DT = 1 / 360, SUB = 3;
 const world = { gravity: 9.81, ground, sides, cylinders: CYLINDERS };
@@ -29,7 +31,7 @@ const TEMPERS = [
   { name: 'nervous', low: 0.28, target: 0.8, greed: 0.0 },
 ];
 
-export function createRace(toys, { seed = 1, player = -1 } = {}) {
+export function createRace(toys, { seed = 1, player = -1, solo = false } = {}) {
   const rand = rng(seed);
   const L = LINE.L;
   const racers = toys.map((toy, i) => {
@@ -41,16 +43,19 @@ export function createRace(toys, { seed = 1, player = -1 } = {}) {
       keyAngle: 0, wheelSpin: toy.wheels.map(() => 0), steer: 0, hopTimer: 0, wobble: 1,
       lane: 0, stuck: 0, lastProg: 0, upsideDown: 0, hand: 0, events: [],
       temper: TEMPERS[(i + seed) % TEMPERS.length], botTarget: 0, botHolding: false, onSugar: false,
-      legs: null,
+      legs: null, boost: 0, wasHolding: false, parked: solo && i !== player,
     };
   });
+  // a time trial: only the player's toy is on the table
+  const active = racers.filter((r) => !r.parked);
+  const activeBodies = active.map((r) => r.body);
   // grid: two rows behind the tape
-  const order = racers.map((r, i) => i).sort(() => rand() - 0.5);
-  if (player >= 0) { order.splice(order.indexOf(player), 1); order.splice(1 + Math.floor(rand() * 2), 0, player); }
+  const order = active.map((r) => r.index).sort(() => rand() - 0.5);
+  if (player >= 0 && !solo) { order.splice(order.indexOf(player), 1); order.splice(1 + Math.floor(rand() * 2), 0, player); }
   order.forEach((ri, slot) => {
     const r = racers[ri];
-    const back = 0.07 + Math.floor(slot / 2) * 0.1 + (slot % 2) * 0.04;
-    const lane = slot % 2 ? 0.038 : -0.038;
+    const back = solo ? 0.07 : 0.07 + Math.floor(slot / 2) * 0.1 + (slot % 2) * 0.04;
+    const lane = solo ? 0 : slot % 2 ? 0.038 : -0.038;
     place(r, L - back, lane);
     r.progress = -back; r.lane = lane * 0.5;
   });
@@ -66,12 +71,13 @@ export function createRace(toys, { seed = 1, player = -1 } = {}) {
     r.lastS = ((s % L) + L) % L;
   }
 
+  racers.filter((r) => r.parked).forEach((r, k) => { r.body.pos = [k * 0.2, -5, 0]; r.body.v = [0, 0, 0]; r.body.w = [0, 0, 0]; });
   const race = {
-    racers, time: 0, phase: 'grid', countdown: 3.2, finishOrder: [], L, events: [],
+    racers, active, solo, time: 0, phase: 'grid', countdown: 3.2, finishOrder: [], L, events: [],
     setHold(i, on) { racers[i].holding = on; },
     step(dt) { const n = Math.max(1, Math.round(dt / (DT * SUB))); for (let k = 0; k < n; k++) tick(DT * SUB); },
-    leader() { return racers.slice().sort((a, b) => b.progress - a.progress)[0]; },
-    standings() { return racers.slice().sort((a, b) => (a.finished && b.finished ? a.finishTime - b.finishTime : a.finished ? -1 : b.finished ? 1 : b.progress - a.progress)); },
+    leader() { return active.slice().sort((a, b) => b.progress - a.progress)[0]; },
+    standings() { return active.slice().sort((a, b) => (a.finished && b.finished ? a.finishTime - b.finishTime : a.finished ? -1 : b.finished ? 1 : b.progress - a.progress)); },
   };
 
   function emit(e) { race.events.push(e); }
@@ -82,13 +88,13 @@ export function createRace(toys, { seed = 1, player = -1 } = {}) {
       race.countdown -= h;
       if (race.countdown <= 0) { race.phase = 'race'; race.startTime = race.time; emit({ type: 'go' }); }
     }
-    for (const r of racers) control(r, h);
+    for (const r of active) control(r, h);
     seesaw(h);
     for (let k = 0; k < SUB; k++) {
-      for (const r of racers) motor(r, h / SUB);
-      stepWorld(world, racers.map((r) => r.body), h / SUB, 2);
+      for (const r of active) motor(r, h / SUB);
+      stepWorld(world, activeBodies, h / SUB, 2);
     }
-    for (const r of racers) bookkeeping(r, h);
+    for (const r of active) bookkeeping(r, h);
   }
 
   // The see-saw: the toys on the board and the board's own weight (its middle is west of the pin)
@@ -97,7 +103,7 @@ export function createRace(toys, { seed = 1, player = -1 } = {}) {
   function seesaw(h) {
     const g = 9.81, S = SEESAW;
     let torque = S.mass * g * S.d * Math.cos(S.tilt), inertia = S.mass * ((2 * S.a) ** 2 / 12 + S.d * S.d);
-    for (const r of racers) {
+    for (const r of active) {
       const b = r.body;
       if (r.groundTag !== 'board' || !(b.contacts > 0)) continue;
       const u = b.pos[0] - S.x;
@@ -145,10 +151,18 @@ export function createRace(toys, { seed = 1, player = -1 } = {}) {
       b.brake = 1; b.drive = 0;
       r.running = false;
     } else {
+      // let go: inside the sweet band (and not after a slip) the spring runs stronger
+      if (r.wasHolding && !r.finishedStop) {
+        const perfect = r.wind >= SPRING.sweet[0] && r.wind <= SPRING.sweet[1] && r.slipped <= 0;
+        r.boost = perfect ? 1 : 0;
+        if (perfect) emit({ type: 'perfect', racer: r.index });
+      }
       r.tight = 0;
       b.brake = 0;
       r.running = canRun && r.wind > 0;
     }
+    r.wasHolding = holding && !r.finishedStop;
+    if (r.wind < 0.3) r.boost = 0;
     if (r.slipped > 0) { r.slipped -= h * 1.5; r.keyAngle -= h * 60 * Math.max(r.slipped, 0); }
 
     // steering towards a point ahead on the line, in its own lane
@@ -170,7 +184,7 @@ export function createRace(toys, { seed = 1, player = -1 } = {}) {
     const b = r.body, st = r.toy.stats;
     b.drive = 0;
     if (!r.running) return;
-    const tq = Math.pow(Math.min(r.wind, 1.05), 0.65);
+    const tq = Math.pow(Math.min(r.wind, 1.05), 0.65) * (1 + SPRING.boost * r.boost);
     r.wind = Math.max(0, r.wind - h / st.runSeconds);
     if (r.wind <= 0) { emit({ type: 'rundown', racer: r.index }); return; }
     r.keyAngle -= h * Math.PI * 2 * 3 / st.runSeconds;
@@ -179,14 +193,14 @@ export function createRace(toys, { seed = 1, player = -1 } = {}) {
     if (r.toy.gait === 'wheels') {
       const f = b.fwd();
       const vf = v3.dot(b.v, f);
-      const top = st.top * (0.5 + 0.5 * tq);
+      const top = st.top * (0.5 + 0.5 * Math.min(tq, 1)) * (1 + 0.5 * SPRING.boost * r.boost);
       b.drive = st.force * tq * Math.max(0, 1 - vf / top);
     } else {
       // hopping: when both feet are down, spring up and forward and turn towards the line
       r.hopTimer -= h;
       if (r.hopTimer <= 0 && b.footContacts >= 2) {
-        const hp = st.hop, k = 0.55 + 0.45 * tq;
-        r.hopTimer = hp.period / (0.6 + 0.4 * tq);
+        const hp = st.hop, k = (0.55 + 0.45 * Math.min(tq, 1)) * (1 + 0.5 * SPRING.boost * r.boost);
+        r.hopTimer = hp.period / (0.6 + 0.4 * Math.min(tq, 1));
         // the turn happens as the feet push off: face the line, then jump straight
         const turn = Math.max(-0.8, Math.min(0.8, r.heading * 0.9));
         b.q = quat.mul(quat.axisAngle([0, 1, 0], turn), b.q);
@@ -238,7 +252,7 @@ export function createRace(toys, { seed = 1, player = -1 } = {}) {
     const g = ground(b.pos[0], b.pos[2]);
     r.onSugar = g.tag === 'sugar' && b.contacts > 0;
     r.groundTag = g.tag;
-    b.rollMul = 1;
+    b.rollMul = r.onSugar ? (r.toy.sugarRoll ?? 1) : 1;
     // wheels turn with the ground speed under them; the key turns back as the spring runs down
     const f = b.fwd(), vf = v3.dot(b.v, f);
     r.speed = vf;

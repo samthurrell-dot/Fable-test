@@ -139,6 +139,8 @@ function beetle() {
       spheres: [{ p: [0.017, 0.008, 0], r: 0.023 }, { p: [-0.017, 0.008, 0], r: 0.023 }],
     },
     stats: { force: 0.27, top: 0.62, runSeconds: 7.5 },
+    sugarRoll: 0.3,     // wide wheels: ploughs through the sugar
+    traits: { good: 'Grips: ploughs straight through the sugar', bad: 'Not the quickest up the books', speed: 2, spring: 3, grip: 4 },
     ground: -WR,
   };
 }
@@ -258,7 +260,8 @@ function bird() {
       ],
       spheres: [{ p: [0.008, 0.032 + Y, 0], r: 0.02 }, { p: [-0.016, 0.03 + Y, 0], r: 0.018 }],
     },
-    stats: { force: 0.0, top: 0.55, runSeconds: 7, hop: { up: 0.46, fwd: 0.94, period: 0.105 } }, upright: 9,
+    stats: { force: 0.0, top: 0.55, runSeconds: 7, hop: { up: 0.46, fwd: 0.94, period: 0.096 } }, upright: 9,
+    traits: { good: 'Hops up the books faster than anyone', bad: 'Wanders, and the sugar slows it', speed: 2, spring: 3, grip: 3 },
     ground: Y,
   };
 }
@@ -355,7 +358,8 @@ function rocket() {
       ],
       spheres: [{ p: [0.016, AX, 0], r: 0.015 }, { p: [-0.012, AX, 0], r: 0.017 }, { p: [-0.033, AX + 0.004, 0], r: 0.017 }],
     },
-    stats: { force: 0.28, top: 0.64, runSeconds: 6.2 },
+    stats: { force: 0.28, top: 0.68, runSeconds: 5.2 },
+    traits: { good: 'Fastest flat out', bad: 'Short spring: wind it often', speed: 4, spring: 1, grip: 2 },
     ground: -WR,
   };
 }
@@ -448,7 +452,8 @@ function duck() {
       ],
       spheres: [{ p: [0.016, 0.02, 0], r: 0.016 }, { p: [-0.012, 0.024, 0], r: 0.02 }, { p: [0.012, 0.05, 0], r: 0.012 }],
     },
-    stats: { force: 0.3, top: 0.63, runSeconds: 8 },
+    stats: { force: 0.3, top: 0.6, runSeconds: 10 },
+    traits: { good: 'Biggest spring: goes furthest on one wind', bad: 'Not quick', speed: 1, spring: 4, grip: 3 },
     ground: -RR,
   };
 }

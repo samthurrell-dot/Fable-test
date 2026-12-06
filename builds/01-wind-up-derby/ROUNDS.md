@@ -44,7 +44,21 @@ Track: the course is now marked out with blue painter's tape down both edges, an
 Speeds evened out: the rocket was fastest by far once the books stopped holding everyone up. Its top speed is lower, the duck's a little higher, and the bird hops shorter and quicker and turns harder (longer hops made it overshoot the bends and fall off the table).
 After: six races, 2 rescues in all, stalled time 0.3–4 s per toy; the three wheeled toys finish within about 4 s of each other (33–40 s), the bird 37–55 s.
 
+## Round 6 (6 Dec 2026, from the dev diary's "where next")
+Sam asked for the next steps from the diary to be made. Three things, so that what you choose and how you wind matter more:
+1. **A reason to pick each toy.** The picker now says what each toy is good and bad at, and the physics backs it: Scarab's wide wheels plough through the sugar (a third of the rolling drag there), Comet is fastest flat out but has a short spring (5.2 s), Dabbler has the biggest spring (10 s) but is not quick, Hopper hops up the books faster than anyone. The sugar spill is bigger and heavier going, so the difference shows.
+2. **A perfect wind.** A gold band on the spring gauge (90–100% wound). Let go inside it and that spring runs 14% stronger, with a toast, a glow on the gauge and two bright notes. Wind past it and you are in the red, where the spring can slip. The bots land in it sometimes too.
+3. **A time trial against your ghost.** "Time trial" (or T) runs your toy alone for three laps. Your best run with each toy is kept in the browser and races beside you as a pale, see-through toy; the status line says how far ahead of or behind it you are ("behind your ghost by 1.3 s"), and the card says if you beat it. The picker shows your best time for that toy.
+Also: the result card stays up for 30 s from when it appears (it could vanish at once if you had not pressed anything for 30 s).
+
+How it was checked:
+- `tools/bench/derby-toys.js`, eight bots-only races. Before: Comet won 5 of 8. After: every toy won at least once (Scarab 4, Comet 2, Hopper 1, Dabbler 1) and the means are 34.7–37.1 s. Time on the sugar per lap: Scarab 0.46 s, Hopper 0.77, Dabbler 0.88, Comet 1.16 (its spring often runs down there). Up the books: Hopper 1.26 s, Comet 1.49, Scarab 1.74, Dabbler 1.84. The picker's words were changed to match these numbers (the bird's first line said it hops over the sugar; the numbers said it does not).
+- `tools/bench/derby-stalls.js` after the changes: 4 rescues over six races, stalled time 1.9–3.6 s per toy (round 5 was 2 rescues, 0.3–4 s).
+- `tools/bench/derby-trial.js` plays through the real game loop as a player would. A time trial finished in 30.57 s, saw a perfect wind and saved a ghost (914 frames, 30.5 s). The same driving again read "level with your ghost". Winding only to 75% read "behind your ghost by 3.0 s" by lap 2. The ghost's position was read back with `__ghost()` and pictured from a set-piece camera (it shows as a pale dotted toy). A full four-toy race played to the card: the scripted player who always lets go in the gold won in 31.7 s.
+- Phone (390×844 with touch): the picker and the two buttons fit; the picker's words were hard to read over the bright table, so it has a dark backdrop.
+
 ## Still open
+- The perfect-wind notes and the ghost have not been heard or seen by a person yet.
 - Sound has not been heard on this PC (all of it is event-tied and quiet between events, as Sam likes).
 - Not tried on a real phone or a stronger graphics chip. Frame time on this PC: about 21–30 ms at 0.45–0.85 scale; the scale follows the frame time.
 - The duck's legs follow the pedals by IK; they look right in stills, not yet checked closely in motion.

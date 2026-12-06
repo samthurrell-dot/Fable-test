@@ -50,12 +50,17 @@
   #sound { position: fixed; right: max(20px, env(safe-area-inset-right)); top: max(16px, env(safe-area-inset-top)); }
   #gauge { position: fixed; left: max(18px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); width: 132px; height: 92px; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
   .racing #gauge { opacity: 1; }
-  #chooser { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(18px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; transition: opacity 0.5s; }
+  #chooser { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(18px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 8px; transition: opacity 0.5s; }
+  #chooser .row { display: flex; align-items: center; gap: 10px; }
+  #pick .good, #pick .bad { display: block; font-size: 13px; line-height: 1.35; }
+  #pick .good { color: #f3dc8c; } #pick .bad { color: var(--soft); }
+  #pick .best { display: block; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
+  #gauge.perfect #gaugeSweet { stroke: #fff2b0; stroke-width: 8; }
   #chooser .arrow { width: 46px; padding: 0; font-size: 22px; line-height: 1; }
-  #pick { min-width: 15em; text-align: center; font-size: 17px; }
+  #pick { min-width: 15em; text-align: center; font-size: 17px; background: rgba(30, 21, 15, 0.5); border-radius: 16px; padding: 7px 14px 8px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
   #pick small { display: block; font-size: 13px; font-style: italic; color: var(--soft); }
   .racing #chooser, .results #chooser { opacity: 0; pointer-events: none; }
-  #go { font-size: 17px; padding: 10px 22px; }
+  #go, #trial { font-size: 17px; padding: 10px 22px; }
   #toast { position: fixed; left: 50%; top: 26%; transform: translate(-50%, -50%); font-size: 30px; font-weight: 600; letter-spacing: 0.01em; opacity: 0; transition: opacity 0.25s; pointer-events: none; white-space: nowrap; }
   #toast.show { opacity: 1; }
   #results { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #f2ead7; color: #2b241b; padding: 16px 18px 14px; border-radius: 3px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
@@ -66,6 +71,7 @@
   #results ol { margin: 0; padding-left: 1.4em; font-size: 17px; line-height: 1.5; font-variant-numeric: tabular-nums; }
   #results li span { float: right; color: #6b604f; }
   #results li.you { font-weight: 600; }
+  #results #best { font-style: normal; font-weight: 600; color: #3e5a2c; }
   #results p { margin: 10px 0 0; font-size: 14px; font-style: italic; color: #6b604f; text-align: center; }
   #loading { position: fixed; left: 0; right: 0; top: 46%; text-align: center; font-size: 20px; font-style: italic; pointer-events: none; }
   #error { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 18px; background: #1c140e; }
@@ -83,29 +89,36 @@
 <canvas id="scene" aria-label="Tin wind-up toys racing round a kitchen table"></canvas>
 <header class="shade">
   <h1>Wind-up derby</h1>
-  <p id="hint">Hold Space, or press and hold, to wind your toy. Let go to run.</p>
+  <p id="hint">Hold Space, or press and hold, to wind your toy. Let go in the gold for a perfect wind.</p>
   <p id="status" aria-live="polite"></p>
 </header>
 <button id="sound" type="button" aria-pressed="false">Enable sound</button>
 <svg id="gauge" viewBox="0 0 132 92" aria-hidden="true">
   <path d="M14 80 A52 52 0 0 1 118 80" fill="none" stroke="rgba(255,250,240,0.25)" stroke-width="7" stroke-linecap="round"/>
   <path id="gaugeTight" d="" fill="none" stroke="#d9472f" stroke-width="7" stroke-linecap="round"/>
+  <path id="gaugeSweet" d="" fill="none" stroke="#e8b33c" stroke-width="5" stroke-linecap="butt"/>
   <path id="gaugeFill" d="" fill="none" stroke="#f0d79a" stroke-width="7" stroke-linecap="round"/>
   <line id="needle" x1="66" y1="80" x2="66" y2="34" stroke="#fff6e2" stroke-width="2.4" stroke-linecap="round"/>
   <circle cx="66" cy="80" r="4.5" fill="#fff6e2"/>
   <text x="66" y="90" text-anchor="middle" font-size="11" fill="rgba(255,250,240,0.8)" font-style="italic" font-family="Fraunces, Georgia, serif">spring</text>
 </svg>
 <div id="chooser" class="shade">
-  <button id="prev" class="arrow" type="button" aria-label="Previous toy">&#8249;</button>
-  <span id="pick" aria-live="polite"></span>
-  <button id="next" class="arrow" type="button" aria-label="Next toy">&#8250;</button>
-  <button id="go" type="button">Race</button>
+  <div class="row">
+    <button id="prev" class="arrow" type="button" aria-label="Previous toy">&#8249;</button>
+    <span id="pick" aria-live="polite"></span>
+    <button id="next" class="arrow" type="button" aria-label="Next toy">&#8250;</button>
+  </div>
+  <div class="row">
+    <button id="go" type="button">Race</button>
+    <button id="trial" type="button">Time trial</button>
+  </div>
 </div>
 <div id="toast" class="shade" aria-live="assertive"></div>
 <div id="results" role="dialog" aria-label="Result">
   <img id="photo" alt="The photo finish">
   <h2>Photo finish</h2>
   <ol id="order"></ol>
+  <p id="best" hidden></p>
   <p>Press anywhere or Space to race again</p>
 </div>
 <div id="loading" class="shade" role="status">Laying out the table…</div>

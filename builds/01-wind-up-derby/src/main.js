@@ -37,7 +37,14 @@ const canvas = $('scene');
 const isPhone = Math.min(screen.width, screen.height) < 600 && matchMedia('(pointer: coarse)').matches;
 
 let toys, renderer, race, sound = createSound();
-let mode = 'attract', selected = 0, holdKey = false, holdPointer = false;
+let mode = 'attract', selected = 0, holdKey = false, holdPointer = false, solo = false;
+// the time trial: your best run with each toy is kept in the browser and raced as a ghost
+let ghost = null, rec = null, recAcc = 0, perfectGlow = 0;
+const GHOST_KEY = (id) => `windup-derby-ghost-${id}`;
+const GF = 10;   // numbers per ghost frame: progress, x, y, z, qx, qy, qz, qw, wheel turn, key turn
+function loadGhost(id) { try { const g = JSON.parse(localStorage.getItem(GHOST_KEY(id)) || 'null'); return g && g.f && g.f.length >= GF * 10 ? g : null; } catch (e) { return null; } }
+function saveGhost(id, g) { try { localStorage.setItem(GHOST_KEY(id), JSON.stringify(g)); } catch (e) {} }
+const fmt = (t) => t.toFixed(2) + ' s';
 let renderScale = FIX_SCALE || (isPhone ? 0.6 : 0.85);
 let cam = { eye: [-0.6, 0.08, -0.7], at: [-0.3, 0.01, -0.4], focus: 0.3 };
 let photoPending = false, resultsAt = Infinity;
@@ -96,9 +103,12 @@ function newAttract() {
   document.body.classList.remove('racing', 'results');
   shotTime = 0; shotIndex = 0; attractName = null; lastCount = 4; resultsShown = false; photoTaken = false; slowmo = 1; sepia = 0;
 }
-function newRace() {
-  mode = 'race';
-  race = createRace(toys, { seed: Math.floor(Math.random() * 1e6), player: selected });
+function newRace(trial = solo) {
+  mode = 'race'; solo = trial;
+  race = createRace(toys, { seed: Math.floor(Math.random() * 1e6), player: selected, solo });
+  ghost = solo ? loadGhost(toys[selected].id) : null;
+  rec = solo ? [] : null; recAcc = 0;
+  $('best').hidden = true;
   document.body.classList.add('racing');
   document.body.classList.remove('results');
   lastCount = 4; resultsShown = false; photoTaken = false; slowmo = 1; sepia = 0; finishFreeze = 0; resultsAt = Infinity;
@@ -106,16 +116,16 @@ function newRace() {
 }
 
 function updatePick() {
-  const t = toys[selected];
-  $('pick').innerHTML = `${t.name} <small>${t.label}</small>`;
+  const t = toys[selected], g = loadGhost(t.id);
+  $('pick').innerHTML = `${t.name} <small>${t.label}</small><span class="good">+ ${t.traits.good}</span><span class="bad">− ${t.traits.bad}</span>` +
+    (g ? `<span class="best">Best time trial ${fmt(g.time)}</span>` : '');
 }
 
 // ---------------------------------------------------------------- input
-function press() {
+function press(trial) {
   idle = 0;
-  if (!sound.on) {}   // sound stays off until asked for
-  if (mode === 'attract') { newRace(); }
-  else if (mode === 'results') { newRace(); }
+  if (mode === 'attract') newRace(!!trial);
+  else if (mode === 'results') newRace(trial ?? solo);
 }
 function holdChanged() {
   const on = holdKey || holdPointer;
@@ -127,7 +137,8 @@ addEventListener('keydown', (e) => {
     e.preventDefault(); press(); holdKey = true; holdChanged();
   } else if (mode === 'attract' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
     selected = (selected + (e.code === 'ArrowLeft' ? 3 : 1)) % 4; updatePick(); idle = 0;
-  } else if (e.code === 'KeyR' && mode !== 'attract') newRace();
+  } else if (e.code === 'KeyT' && mode !== 'race') { press(true); }
+  else if (e.code === 'KeyR' && mode !== 'attract') newRace();
 });
 addEventListener('keyup', (e) => { if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowUp' || e.code === 'KeyW') { holdKey = false; holdChanged(); } });
 canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); canvas.setPointerCapture(e.pointerId); press(); holdPointer = true; holdChanged(); });
@@ -137,7 +148,8 @@ $('results').addEventListener('pointerdown', (e) => { e.preventDefault(); press(
 $('results').addEventListener('pointerup', up);
 $('prev').addEventListener('click', () => { selected = (selected + 3) % 4; updatePick(); idle = 0; });
 $('next').addEventListener('click', () => { selected = (selected + 1) % 4; updatePick(); idle = 0; });
-$('go').addEventListener('click', () => { press(); });
+$('go').addEventListener('click', () => { press(false); });
+$('trial').addEventListener('click', () => { press(true); });
 $('sound').addEventListener('click', () => {
   if (sound.on) { sound.stop(); $('sound').textContent = 'Enable sound'; $('sound').setAttribute('aria-pressed', 'false'); }
   else { sound.start(); $('sound').textContent = 'Sound on'; $('sound').setAttribute('aria-pressed', 'true'); }
@@ -181,7 +193,7 @@ function featureShot(name) {
   const c = CAMERAS[name];
   // focus on whichever toy is nearest the place the camera looks at
   let best = null, bd = 1e9;
-  for (const r of race.racers) { const d = Math.hypot(r.body.pos[0] - c.at[0], r.body.pos[2] - c.at[2]); if (d < bd) { bd = d; best = r; } }
+  for (const r of race.active) { const d = Math.hypot(r.body.pos[0] - c.at[0], r.body.pos[2] - c.at[2]); if (d < bd) { bd = d; best = r; } }
   const near = bd < 0.3;
   const at = c.at.slice();
   // a tall phone screen sees less across: step back along the line of sight
@@ -198,7 +210,7 @@ function pickAttractShot() {
     for (const name of ['books', 'sugar', 'colander', 'slalom', 'jump', 'seesaw', 'start']) {
       if (name === lastFeature) continue;
       const c = CAMERAS[name];
-      for (const r of race.racers) {
+      for (const r of race.active) {
         // look a little ahead of the toy: where will it be in a second or two?
         const ahead = [r.body.pos[0] + r.body.v[0] * 1.2, r.body.pos[2] + r.body.v[2] * 1.2];
         const d = Math.hypot(ahead[0] - c.at[0], ahead[1] - c.at[2]);
@@ -231,7 +243,7 @@ function cameraUpdate(dt, t) {
 function nearFinish() {
   if (mode !== 'race') return false;
   const L = race.L;
-  return race.racers.some((r) => !r.finished && (race.finishOrder.length === 0 || r.isPlayer) && r.progress > COURSE.laps * L - 0.22) && !race.racers.every((r) => r.finished);
+  return race.active.some((r) => !r.finished && (race.finishOrder.length === 0 || r.isPlayer) && r.progress > COURSE.laps * L - 0.22) && !race.active.every((r) => r.finished);
 }
 
 // ---------------------------------------------------------------- HUD
@@ -241,7 +253,22 @@ function hud() {
   if (!p) { $('status').textContent = mode === 'attract' ? '' : ''; return; }
   const st = race.standings();
   const place = st.indexOf(p) + 1;
-  if (race.phase === 'grid') $('status').textContent = `${p.toy.name} on the grid · wind up before the bell`;
+  if (solo) {
+    const t = race.phase === 'grid' ? 0 : p.finished ? p.finishTime : race.time - race.startTime;
+    let ahead = '';
+    if (ghost && race.phase !== 'grid' && !p.finished) {
+      // when did the ghost reach the place you are now? the difference is how far ahead you are
+      const f = ghost.f, n = f.length / GF;
+      let lo = 0, hi = n - 1;
+      if (p.progress <= f[(n - 1) * GF]) {
+        while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (f[mid * GF] < p.progress) lo = mid; else hi = mid; }
+        const d = t - hi / 30;
+        ahead = Math.abs(d) < 0.05 ? ' · level with your ghost' : ` · ${d < 0 ? 'ahead of' : 'behind'} your ghost by ${Math.abs(d).toFixed(1)} s`;
+      }
+    }
+    $('status').textContent = race.phase === 'grid' ? `Time trial · ${p.toy.name} · wind up before the bell` + (ghost ? ` · ghost: ${fmt(ghost.time)}` : '')
+      : p.finished ? `Time trial · ${fmt(p.finishTime)}` : `Lap ${Math.min(p.lap + 1, COURSE.laps)} of ${COURSE.laps} · ${t.toFixed(1)} s${ahead}`;
+  } else if (race.phase === 'grid') $('status').textContent = `${p.toy.name} on the grid · wind up before the bell`;
   else if (p.finished) $('status').textContent = `${p.toy.name} finished ${ordinal(p.place)}`;
   else $('status').textContent = `Lap ${Math.min(p.lap + 1, COURSE.laps)} of ${COURSE.laps} · ${ordinal(place)}`;
   // gauge: 0..1.15 across the arc, red past full
@@ -251,6 +278,13 @@ function hud() {
     return a1 - a0 < 0.001 ? '' : `M${x0.toFixed(1)} ${y0.toFixed(1)} A52 52 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
   };
   $('gaugeTight').setAttribute('d', arc(1.0, 1.15));
+  const arcR = (a0, a1, r) => {
+    const pt = (a) => { const t = Math.PI * (1 - a / 1.15); return [66 + Math.cos(t) * r, 80 - Math.sin(t) * r]; };
+    const [x0, y0] = pt(a0), [x1, y1] = pt(a1);
+    return `M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  };
+  $('gaugeSweet').setAttribute('d', arcR(SPRING.sweet[0], SPRING.sweet[1], 59));
+  $('gauge').classList.toggle('perfect', perfectGlow > 0 || (p.holding && p.wind >= SPRING.sweet[0] && p.wind <= SPRING.sweet[1]));
   $('gaugeFill').setAttribute('d', arc(0, Math.min(p.wind, 1.0)));
   const t = Math.PI * (1 - Math.min(p.wind, 1.15) / 1.15) + (p.tight > 0 ? (Math.random() - 0.5) * 0.12 : 0);
   $('needle').setAttribute('x2', (66 + Math.cos(t) * 46).toFixed(1));
@@ -259,12 +293,22 @@ function hud() {
 
 function showResults() {
   resultsShown = true;
+  idle = 0;   // the card stays up for 30 s from now, however long since the last press
   mode = 'results';
   document.body.classList.remove('racing');
   document.body.classList.add('results');
   const st = race.standings();
   $('order').innerHTML = st.map((r) => `<li class="${r.isPlayer ? 'you' : ''}">${r.toy.name}${r.isPlayer ? ' (you)' : ''}<span>${r.finished ? r.finishTime.toFixed(2) + ' s' : 'still going'}</span></li>`).join('');
   const p = race.racers.find((r) => r.isPlayer);
+  if (solo && p && p.finished) {
+    const old = loadGhost(p.toy.id);
+    if (!old || p.finishTime < old.time) {
+      saveGhost(p.toy.id, { time: p.finishTime, f: rec.map((v) => Math.round(v * 1e4) / 1e4) });
+      $('best').textContent = old ? `New best for ${p.toy.name}, ${(old.time - p.finishTime).toFixed(2)} s quicker. That is your ghost now.` : `Your first time trial with ${p.toy.name}. Race it again to beat your ghost.`;
+    } else $('best').textContent = `Your ghost is still ${(p.finishTime - old.time).toFixed(2)} s quicker (${fmt(old.time)}).`;
+    $('best').hidden = false;
+    updatePick();
+  }
   if (p) sound.event({ type: 'place', place: p.place || 4 });
 }
 
@@ -308,6 +352,7 @@ function frame(now) {
       if (e.type === 'bump') shake = Math.max(shake, Math.min(1, e.strength) * 0.6);
       if (e.type === 'hand') toast('Back on its feet', 1.0);
       if (e.type === 'flick') toast('A flick to free it', 0.8);
+      if (e.type === 'perfect') { toast('Perfect wind!', 1.0); perfectGlow = 0.9; }
     }
     if (e.type === 'finish' && mode === 'race' && photoTaken && r && r.isPlayer && !resultsShown) {
       toast(`You finished ${ordinal(e.place)}`, 1.6); sound.event({ type: 'lap' }); resultsAt = Math.min(resultsAt, race.time + 1.6);
@@ -320,9 +365,16 @@ function frame(now) {
     }
   }
   race.events.length = 0;
-  sound.update(simDt, race.racers, nearOf);
+  sound.update(simDt, race.active, nearOf);
   if (mode === 'results' && idle > 30) newAttract();
-  if (mode === 'race' && race.racers.every((r) => r.finished) && !resultsShown && finishFreeze <= 0) showResults();
+  if (mode === 'race' && race.active.every((r) => r.finished) && !resultsShown && finishFreeze <= 0) showResults();
+  // record the time-trial run for the ghost, 30 frames a second of race time
+  if (rec && race.phase === 'race') {
+    const p = race.racers[selected];
+    recAcc += simDt;
+    while (recAcc >= 1 / 30 && !p.finished) { recAcc -= 1 / 30; rec.push(p.progress, ...p.body.pos, ...p.body.q, p.wheelSpin[0] || 0, p.keyAngle); }
+  }
+  perfectGlow = Math.max(0, perfectGlow - realDt);
   if (mode === 'race' && !resultsShown && finishFreeze <= 0 && race.time >= resultsAt) showResults();
   if (mode === 'race' && !resultsShown && race.time > 240) showResults();
 
@@ -353,7 +405,8 @@ function frame(now) {
   const t0 = performance.now();
   renderer.render({
     width: w, height: h, view, proj, eye, near: 0.004, far: 12, focus: Math.max(0.03, cam.focus), aperture: APERTURE * (aspect < 1 ? 0.8 : 1),
-    toys: race.racers.map((r) => ({ index: r.index, toy: r.toy, pos: r.body.pos, q: r.body.q, wheelSpin: r.wheelSpin, steer: r.steer, keyAngle: r.keyAngle, legs: r.legs, wobble: 1 })),
+    ghost: ghostState(),
+    toys: race.active.map((r) => ({ index: r.index, toy: r.toy, pos: r.body.pos, q: r.body.q, wheelSpin: r.wheelSpin, steer: r.steer, keyAngle: r.keyAngle, legs: r.legs, wobble: 1 })),
     time: simT, exposure: 1.0, flash: flash * 0.8, sepia: sepia * 0.85, grain: 0.03, msaa: renderScale > 0.7 ? 4 : 0,
   });
   // the photo for the result card: grabbed the moment the leader crosses
@@ -373,6 +426,19 @@ function frame(now) {
   if (SHOW_STATS) { $('stats').hidden = false; $('stats').textContent = `${frameMs.toFixed(1)} ms · scale ${renderScale.toFixed(2)} · ${w}×${h}`; }
 }
 
+// where the ghost is now: its frame at this moment of race time (before the bell, at the start)
+function ghostState() {
+  if (!ghost || mode !== 'race') return null;
+  const f = ghost.f, n = f.length / GF;
+  const t = race.phase === 'grid' ? 0 : (race.time - race.startTime) * 30;
+  if (t >= n - 1) return null;            // the ghost has finished and left the table
+  const i = Math.floor(t), k = t - i, a = i * GF, b = Math.min(n - 1, i + 1) * GF;
+  const L = (o) => f[a + o] + (f[b + o] - f[a + o]) * k;
+  const toy = toys[selected];
+  const q = [L(4), L(5), L(6), L(7)], ql = Math.hypot(...q) || 1;
+  const spin = L(8);
+  return { index: selected, toy, pos: [L(1), L(2), L(3)], q: q.map((v) => v / ql), wheelSpin: toy.wheels.map(() => spin), steer: 0, keyAngle: L(9), legs: toy.legs ? legPose(toy, spin) : null };
+}
 // a frame-time check that does not trust the live loop (hidden panes throttle it)
 window.__bench = (n = 20) => {
   const t0 = performance.now();
@@ -385,6 +451,7 @@ window.__pump = (seconds = 1) => {
   return { mode, phase: race.phase, finishOrder: race.finishOrder.slice(), toast: $('toast').textContent, flash, sepia, finishFreeze, slowmo, scale: renderScale };
 };
 window.__race = () => race;
+window.__ghost = () => ghostState();
 window.__cam = cam;
 
 start();

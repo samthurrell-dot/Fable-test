@@ -94,6 +94,8 @@ export function createSound() {
       }
       // a fingertip flicks a stuck toy free
       case 'flick': burst(2200, 3, 0.02, 0.1 * v, { send: 0.05 }); break;
+      // a perfect wind: the ratchet's pawl rings, two bright notes a fifth apart
+      case 'perfect': tone(1760, 0.35, 0.05 * v, { partials: [1, 2.76], decay: [0.35, 0.12], send: 0.3 }); tone(2637, 0.45, 0.04 * v, { at: 0.07, partials: [1, 2.76], decay: [0.45, 0.15], send: 0.3 }); break;
       case 'rundown': tone(300, 0.15, 0.025 * v, { partials: [1, 3.1], send: 0.1 }); break;
       case 'count': tone(e.last ? 1568 : 1175, e.last ? 1.4 : 0.7, e.last ? 0.16 : 0.11, { partials: [1, 2.76, 5.4], decay: [e.last ? 1.4 : 0.7, 0.3, 0.12], send: 0.6 }); break;
       case 'lap': tone(1318, 0.6, 0.06 * v, { partials: [1, 2.76], decay: [0.6, 0.2] }); break;

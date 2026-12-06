@@ -467,6 +467,17 @@ export function createRenderer(canvas, { toys, props, sugar, dust }) {
         draw(p.g);
       }
     }
+    // the time-trial ghost: the same toy, no shadow, a screen of dots and a cool tint
+    if (f.ghost) {
+      const st = f.ghost, tg = toyG[st.index];
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tg.tex);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tg.data);
+      for (const p of toyParts(tg, st)) {
+        setUniforms(gl, P.main, { uModel: p.model, uKind: p.rod ? 4 : 0, uLight: 2, uHasTex: 1, uHasData: p.rod ? 0 : 1, uHoles: 0, uDots: 0, uBand: 0, uColor: p.rod ? [0.75, 0.42, 0.18] : [1, 1, 1], uTint: [1.3, 1.5, 1.9], uRough: 0.3, uCoat: 1, uUVScale: [1, 1], uGhost: 1 });
+        draw(p.g);
+      }
+      setUniforms(gl, P.main, { uGhost: 0 });
+    }
     scene.resolve();
     // lens: signed blur size, half-size gather, combine
     const pxScale = H / 1080;

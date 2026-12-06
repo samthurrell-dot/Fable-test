@@ -126,6 +126,7 @@ uniform vec4 uColander;     // centre xyz, radius
 uniform vec4 uToys[4];      // contact shadows under each toy: x, z, radius, height of its underside
 uniform vec4 uToyDir[4];    // forward x, z, length, 0
 uniform float uTime;
+uniform float uGhost;       // 1: the time-trial ghost, drawn as a fine screen of dots
 out vec4 oColor;
 
 mat3 cotangentFrame(vec3 N, vec3 p, vec2 uv) {
@@ -167,6 +168,7 @@ float toyContact(vec3 p, vec3 n) {
 }
 
 void main() {
+  if (uGhost > 0.5) { ivec2 gc = ivec2(gl_FragCoord.xy); if (((gc.x + gc.y) & 1) == 0) discard; }
   vec3 N = normalize(vNrm);
   if (!gl_FrontFacing) N = -N;
   vec3 V = normalize(uCam - vPos);
