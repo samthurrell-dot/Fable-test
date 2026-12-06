@@ -15,7 +15,6 @@ const DIRECT = {
 };
 for (const k in DIRECT) DIRECT[k].start = DIRECTOR[k];
 let redraw = false;   // a number changed: draw the picture on screen again
-let directing = false; // set while you work the numbers; the script stops following the film until it plays again
 import { createSound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -35,6 +34,11 @@ const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, 
 let scale = FIX_SCALE || (PHONE ? 0.4 : 0.5);
 let lastShown = -1, frameMs = 16, testHold = false;
 let shownTotal = 0, picStart = -1, picMs = 0, picCount = 0, lastAdapt = 0, adapts = 0;
+// The film's clock waits at the first picture until every clay is built and the resolution has
+// settled. Played straight away, it stood still at each new shape while that clay was built, and
+// again each time the resolution changed (the desk is laid out afresh), then jumped on.
+let started = FIX_T != null, settled = false;
+let fSum = 0, fN = 0;   // frame times since the last try, counting only frames that draw clay (not the desk)
 const MAX_SCALE = PHONE ? 0.6 : 1;
 
 function showError(e) {
@@ -57,7 +61,7 @@ function layout() {
   if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
   let iw = Math.round(cw * scale), ih = Math.round(ch * scale);
   if (iw > 1920) { ih = Math.round(ih * 1920 / iw); iw = 1920; }
-  if (renderer && renderer.resize(Math.max(320, iw) & ~1, Math.max(180, ih) & ~1)) lastShown = -1;
+  if (renderer && renderer.resize(Math.max(320, iw) & ~1, Math.max(180, ih) & ~1)) { lastShown = -1; picStart = -1; picMs = 0; picCount = 0; fSum = 0; fN = 0; }
 }
 addEventListener('resize', layout);
 
@@ -68,8 +72,11 @@ async function loadScript() {
   codeLines = src.split(/\r?\n/);   // (the file may have Windows line ends)
   const pre = $('code');
   pre.innerHTML = '';
-  let current = null, director = false;
+  // the director's numbers are pinned to the top of the panel, so they stay in reach while the
+  // script below follows the film (before, they scrolled away as soon as it played)
+  let current = null, director = false, pin = null;
   codeLines.forEach((line, i) => {
+    if (/── the director's numbers/.test(line)) { pin = document.createElement('div'); pin.id = 'pinned'; pre.appendChild(pin); }
     const m = line.match(/\/\/ ── shot: (.+)$/);
     if (m) { current = m[1].trim(); shotLines[current] = []; }
     if (current && /^\];/.test(line)) current = null;
@@ -84,7 +91,8 @@ async function loadScript() {
       div.classList.add('direct');
     } else div.innerHTML = colour(line) || '&nbsp;';
     if (current) { div.dataset.shot = current; shotLines[current].push(div); }
-    pre.appendChild(div);
+    (pin || pre).appendChild(div);
+    if (pin && !director && /^\};/.test(line)) pin = null;
   });
 }
 function colour(line) {
@@ -106,10 +114,11 @@ function markShot(name, n) {
   if (markedShot && shotLines[markedShot]) shotLines[markedShot].forEach((d) => d.classList.remove('on'));
   markedShot = name;
   lines.forEach((d) => d.classList.add('on'));
-  // (not while you are directing: the number under your finger must stay on screen)
-  if (!document.body.classList.contains('nocode') && !directing) {
+  // (the director's numbers are pinned above, so the one under your finger stays put)
+  if (!document.body.classList.contains('nocode')) {
     const pane = $('codewrap');
-    const top = lines[0].offsetTop - pane.clientHeight * 0.22;
+    const pinH = $('pinned') ? $('pinned').offsetHeight : 0;
+    const top = pane.scrollTop + lines[0].getBoundingClientRect().top - pane.getBoundingClientRect().top - pinH - (pane.clientHeight - pinH) * 0.12;
     pane.scrollTo({ top, behavior: 'smooth' });
   }
 }
@@ -127,7 +136,6 @@ function setNumber(key, value, el) {
 }
 function showMoment(key) {
   // jump to the moment that shows this number, and hold it there
-  directing = true;
   paused = true; $('stage').classList.add('paused');
   filmT = DIRECT[key].at;
   redraw = true;
@@ -159,7 +167,7 @@ $('code').addEventListener('keydown', (e) => {
 $('resetnums').addEventListener('click', () => { for (const el of document.querySelectorAll('.live')) setNumber(el.dataset.key, DIRECT[el.dataset.key].start, el); });
 
 // ---------------------------------------------------------------- input: Space pauses, C hides the code, the bar scrubs
-function togglePause() { paused = !paused; $('stage').classList.toggle('paused', paused); if (!paused) { directing = false; markedShot = null; } }
+function togglePause() { paused = !paused; $('stage').classList.toggle('paused', paused); if (!paused) markedShot = null; }
 function step(by) { paused = true; $('stage').classList.add('paused'); filmT = ((picture(filmT) + by + PICTURES) % PICTURES) / FPS + 0.001; }
 $('prevpic').addEventListener('click', (e) => { e.stopPropagation(); step(-1); });
 $('nextpic').addEventListener('click', (e) => { e.stopPropagation(); step(1); });
@@ -196,13 +204,14 @@ function loop(now) {
   const dt = Math.max(0, Math.min(0.1, (now - lastNow) / 1000));
   lastNow = now;
   frameMs = frameMs * 0.9 + dt * 1000 * 0.1;
-  if (!paused) filmT = (filmT + dt) % LENGTH;
+  if (!paused && started) filmT = (filmT + dt) % LENGTH;
   if (!renderer || testHold) return;
+  if (!started && renderer.clayReady >= 6 && renderer.setReady && settled) { started = true; $('loading').classList.remove('mixing'); }
 
   // the still set, drawn a few times at the start and added up
   if (!renderer.setReady) {
     renderer.setStep(); renderer.setStep();
-    $('loading').textContent = `Setting out the desk… ${Math.round(renderer.setProgress * 100)}%`;
+    if (renderer.shown < 0) $('loading').textContent = `Setting out the desk… ${Math.round(renderer.setProgress * 100)}%`;
     if (renderer.setReady) document.body.classList.add('ready');
     // laying out again after a change of size: keep the last picture up (no black flash)
     if (renderer.shown >= 0) renderer.present(canvas.width, canvas.height);
@@ -211,23 +220,36 @@ function loop(now) {
   // resolution follows the machine: a picture should take no more than a twelfth of a second
   if (renderer.busy && picStart < 0) picStart = now;
   // (only once every clay program is built: building them slows the page for a while)
-  if (!FIX_SCALE && renderer.clayReady >= 6 && now - lastAdapt > 2500 && picCount >= 6) {
-    const avg = picMs / picCount;
+  // Before the film starts it is tried every second on the opening picture, and may go up or
+  // down. Once it plays it only ever comes down (if the machine cannot keep up), so a playing film
+  // is not stopped to be made sharper.
+  if (renderer.clayReady >= 6) { fSum += dt * 1000; fN++; }
+  if (FIX_SCALE || (!started && settled) || renderer.clayReady < 6) { lastAdapt = now; }
+  else if (now - lastAdapt > (started ? 2500 : 900) && picCount >= (started ? 6 : 4) && fN > 10) {
+    const avg = picMs / picCount, frameMs = fSum / fN;
     // too slow: pictures late, or the page itself stutters. Room to spare: pictures on time and frames smooth
-    const next = (avg > 95 || frameMs > 34) ? scale * 0.82 : (avg < 75 && frameMs < 19 ? scale * 1.15 : scale);
+    const slow = avg > 95 || frameMs > 34, spare = avg < 70 && frameMs < 19;
+    const next = slow ? scale * 0.82 : (spare && !started ? scale * 1.25 : scale);
     const clamped = Math.max(0.25, Math.min(MAX_SCALE, next));
-    if (Math.abs(clamped - scale) > 0.01 && adapts < 6) { scale = clamped; adapts++; layout(); }
-    lastAdapt = now; picMs = 0; picCount = 0;
+    if (Math.abs(clamped - scale) > 0.01 && adapts < 8) { scale = clamped; adapts++; layout(); }
+    else if (!started && renderer.clayReady >= 6) settled = true;
+    lastAdapt = now; picMs = 0; picCount = 0; fSum = 0; fN = 0;
   }
+  if (!started && !settled && adapts >= 8) settled = true;
   // a change of size just now: lay the set out again first (a picture drawn before it is ready
   // has no desk behind the clay and comes out black)
   if (!renderer.setReady) { renderer.present(canvas.width, canvas.height); return; }
   const want = picture(filmT);
   // a picture still waiting for its clay's program gives way to the one wanted now
   if ((!renderer.busy || !renderer.jobReady) && (renderer.shown !== want || redraw || (renderer.stale && !renderer.busy))) { renderer.startPicture(pose(want), want); redraw = false; }
+  // waiting to start: draw the opening picture again and again, which times the machine
+  if (!started && !paused && !renderer.busy && renderer.shown === want) redraw = true;
   if (renderer.shown < 0) {
     if (renderer.failed) { showError(renderer.failed); return; }
     $('loading').hidden = false; $('loading').textContent = 'Mixing the clay…';
+  } else if (!started) {
+    $('loading').hidden = false; $('loading').classList.add('mixing');
+    $('loading').textContent = renderer.clayReady < 6 ? `Mixing the clay · ${renderer.clayReady} of 6` : 'Focusing…';
   } else if (!$('loading').hidden && renderer.jobReady) $('loading').hidden = true;
   // a picture is eight slices; draw enough each frame to keep up with 12 pictures a second
   const per = frameMs > 30 ? 4 : 3;

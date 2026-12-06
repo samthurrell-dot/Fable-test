@@ -109,3 +109,14 @@ Still to do:
 3. **Sharper on slow chips**: keep clay from the last picture where nothing moved.
 4. **A real video** rendered on a machine with Blender or ffmpeg, to sit beside the live version.
 5. Run `tools/bench/clay-black-frames.js` after any change to sizing or loading.
+
+## Round 7: what Sam found that my checks missed
+Sam saw the film stall at every change of shape. My round 6 checks drew pictures one at a time
+through test handles (`__still`, `__sheet`), which wait for the clay programs, and a 40 s black-frame
+check that only looked for black. None of them watched the film play from a cold start the way a
+viewer does. The probe I wrote for this round (`tools/bench/clay-stalls.js`) logs every time a
+picture is held too long, and found the stalls at once: 4–8 s per new shape while its program was
+built. The lesson: time the experience from page load, not just the pictures. The fix was to build
+the programs side by side and hold the opening picture until all is ready, then never stop the
+playing film to change its resolution. I also found that the gold numbers scrolled away as soon as
+the film played, so they are now pinned at the top of the script.

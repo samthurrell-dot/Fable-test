@@ -14,14 +14,14 @@ export const R = 1.35;                       // the ball we start and end with
 // teapot measures, in units of the body radius (the shader uses the same numbers)
 export const TEAPOT = { pivot: 0.8, tip: [1.95, 1.85], lid: 1.82, cupH: 0.8 };
 
-// ── the director's numbers: drag any gold number here and the film follows
+// ── the director's numbers: drag one and the film follows
 export const DIRECTOR = {
-  palm: 0.16,       // how hard the palm comes down on the first ball
+  palm: 0.16,       // how hard the palm presses the ball
   turns: 1.15,      // turns of the snail's shell
-  creep: 0.75,      // how far the snail creeps, in cm
-  tip: 0.45,        // how far the pot tips to pour, in radians
-  dive: 1.05,       // how steeply the whale dives, nose first
-  throw: 4.8,       // how high the rocket is thrown, in cm
+  creep: 0.75,      // how far the snail creeps, cm
+  tip: 0.45,        // how far the pot tips, radians
+  dive: 1.05,       // how steeply the whale dives
+  throw: 4.8,       // how high the rocket goes, cm
 };
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));

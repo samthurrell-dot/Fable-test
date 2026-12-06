@@ -80,22 +80,27 @@ export async function createRenderer(canvas) {
   gl.getExtension('OES_texture_float_linear');
 
   const tc = performance.now();
+  window.__compileMs = {};
+  // Each kind of clay has its own program (the compiler builds only that shape's code). All six
+  // are handed to the compiler at once, with the desk's, so the graphics driver can build them
+  // side by side (one after another took over half a minute on a laptop chip, and the film stood
+  // still at every new shape while it waited). Each is ready on its own; a picture whose clay is
+  // not ready yet waits, and the last picture stays on screen.
+  const clayProgs = [];
+  let clayFailed = null;
+  const clayBuilds = [0, 1, 2, 3, 4, 5].map((i) => createProgramsAsync(gl, { c: [QUAD_VS, clayFS(i)] }).then((r) => {
+    // one tiny draw with it straight away: some drivers finish the work at the first draw, which
+    // otherwise lands in the middle of the film as a jolt
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1);
+    gl.useProgram(r.c.program); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST);
+    clayProgs[i] = r.c;
+    window.__compileMs['clay' + i] = performance.now() - tc;
+  }));
+  Promise.all(clayBuilds).catch((e) => { console.error(e); clayFailed = e; });
   const progs = await createProgramsAsync(gl, {
     set: [QUAD_VS, SET_FS], dof: [QUAD_VS, DOF_FS], final: [QUAD_VS, FINAL_FS], blit: [QUAD_VS, BLIT_FS],
   });
-  window.__compileMs = { base: performance.now() - tc };
-  // Each kind of clay has its own program (the compiler builds only that shape's code). They
-  // are built one after another in the background, in the order the film needs them; a
-  // picture whose clay is not ready yet waits, and the last picture stays on screen.
-  const clayProgs = [];
-  (async () => {
-    for (let i = 0; i < 6; i++) {
-      const t0 = performance.now();
-      clayProgs[i] = (await createProgramsAsync(gl, { c: [QUAD_VS, clayFS(i)] })).c;
-      window.__compileMs['clay' + i] = performance.now() - t0;
-    }
-  })().catch((e) => { console.error(e); clayFailed = e; });
-  let clayFailed = null;
+  window.__compileMs.base = performance.now() - tc;
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
   const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);

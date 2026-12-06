@@ -92,6 +92,19 @@ How it was checked:
 - A finger drag on a 390×844 phone screen first moved "palm" only 0.16 → 0.20 and scrolled the panel: touch-action is ignored on inline text, so the browser took the touch as a scroll. With the numbers as inline blocks the same drag went 0.16 → 0.34 and the squashed ball redrew. The step buttons covered the clay on the phone, so they moved to the corner.
 - `tools/bench/clay-black-frames.js` after the changes: 0 black frames in 40 s at 1920×1080.
 
+## Round 7 (6 Dec 2026, after Sam played round 6)
+Sam: "the animation stalled in between each shape so I'm not sure the feature you added is working as you had planned."
+1. **The film stood still at every new shape, then jumped on.** Each kind of clay has its own graphics program, and they were built one after another while the film played. On this PC's Intel chip each took 4–8 s (37 s for all six), and the film's clock ran on while the picture waited. A probe that logs every picture change found holds of 3.8, 3.5 and 4.5 s on the first play-through, each at a change of shape (ball to squash, squash to knead, knead to landing). Now all six programs go to the driver at once with the desk's, so it builds them side by side: all six ready about 14 s after loading instead of 37. Each also gets one tiny draw as soon as it is built, because some drivers finish the work at the first draw.
+2. **Smaller stops whenever the resolution changed.** The film picks its resolution to suit the machine, and each change lays out the desk again (about 0.6 s). That happened three times in the first 17 s of play. Now the film waits on its opening picture ("Mixing the clay · 4 of 6", then "Focusing…") until every clay is built and the resolution has been tried and settled, then plays. Once playing, the resolution only ever goes down (if the machine cannot keep up), never up, so it does not stop the film to sharpen it. The first try see-sawed (506 → 320 → 506 px) because frames spent laying out the desk were timed as slow frames, so now only frames that draw clay are timed, and only once every clay is built.
+3. **The director's numbers scrolled away as soon as the film played.** The script follows the film, so the gold numbers at the top were gone within a second, and my first drag test in this round missed them. They are now pinned to the top of the script panel, and the lit shot scrolls into view below them. That also means the script can follow the film while you direct: drag "throw" and the rocket's lines are lit under the numbers.
+
+How it was checked:
+- `tools/bench/clay-stalls.js` logs every hold longer than 0.2 s, every relayout of the desk and the page's note, for 45 s of live play. Before: holds of 3.5–4.5 s at each change of shape and 0.6 s at each change of resolution. After, on two runs: the film starts 11–12 s after loading and the longest hold after that is under 0.2 s (one picture on twos is 0.17 s), over two full loops.
+- `tools/bench/clay-black-frames.js`: still 0 black frames in 40 s at 1920×1080.
+- A real mouse drag on "throw" while the film was playing: 4.8 → 7.1, the film jumped to picture 143 and redrew the rocket thrown higher (`diary/round7-pinned-drag.jpg`). A finger drag on "tip" on a 390 px phone while playing: 0.45 → 0.52, the film jumped to the pour with its lines lit under the numbers. Phone wait and play: `diary/round7-wait-then-play.jpg`.
+
+Not done: a quicker build of the clay programs themselves (they are already written so the clay is compiled once per program); not checked on a stronger chip, where the wait should be a second or two.
+
 ## Still open
 - On this PC's Intel UHD 615 the film plays at about half resolution and is soft; paused pictures
   refine to sharp. Not seen on a stronger GPU or a real phone.
