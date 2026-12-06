@@ -119,15 +119,16 @@ export function buildRoom() {
   cyl([mic[0], mic[1], mic[2]], 0.028, 0.17, [0.06, 0.06, 0.065], MAT.steel, { density: 320 });
   sph([mic[0], mic[1] + 0.085, mic[2]], 0.03, [0.12, 0.12, 0.13], MAT.steel, { density: 320 });
 
-  // ---- the key light: a softbox on a stand, front right, turned toward the desk (switched off)
-  const SB = [1.35, 1.62, -0.75];
+  // ---- the key light: a softbox on a stand, front right near the camera (out of the way of the
+  // window), turned toward the desk (switched off)
+  const SB = [1.55, 1.62, 0.45], SR = 0.72;
   cyl([SB[0], 0.8, SB[2]], 0.012, 1.6, [0.04, 0.04, 0.045], MAT.metal, { density: 80 });
   for (let k = 0; k < 3; k++) {
     const a = (k / 3) * Math.PI * 2 + 0.3;
     add({ kind: 'rod', a: [SB[0], 0.32, SB[2]], b: [SB[0] + Math.cos(a) * 0.36, 0.01, SB[2] + Math.sin(a) * 0.36], r: 0.009, col: [0.04, 0.04, 0.045], mat: MAT.metal });
   }
-  box(SB, [0.62, 0.62, 0.3], [0.07, 0.07, 0.075], MAT.fabric, { density: 90, rot: 0.75 });
-  box([SB[0] - 0.11 * Math.sin(0.75), SB[1], SB[2] - 0.11 * Math.cos(0.75)].map((v, i) => (i === 0 ? SB[0] - Math.sin(0.75) * 0.155 : i === 2 ? SB[2] - Math.cos(0.75) * 0.155 : v)), [0.6, 0.6, 0.01], [0.9, 0.9, 0.88], MAT.paper, { density: 90, rot: 0.75 });
+  box(SB, [0.62, 0.62, 0.3], [0.07, 0.07, 0.075], MAT.fabric, { density: 90, rot: SR });
+  box([SB[0] - 0.11 * Math.sin(SR), SB[1], SB[2] - 0.11 * Math.cos(SR)].map((v, i) => (i === 0 ? SB[0] - Math.sin(SR) * 0.155 : i === 2 ? SB[2] - Math.cos(SR) * 0.155 : v)), [0.6, 0.6, 0.01], [0.9, 0.9, 0.88], MAT.paper, { density: 90, rot: SR });
 
   // ---- the chair, from behind
   const CH = [DX + 0.05, 0, DZ + 0.95];

@@ -73,7 +73,7 @@ const terminal = {
     print('Studio OS 1.0. Type help to see what this does.');
     const apps = { paint: 'paint', drums: 'drums', 'drum': 'drums', game: 'game', cable: 'game', notes: 'notes', videos: 'videos', settings: 'settings' };
     const CMD = {
-      help: () => 'help, ls, cat <file>, open <program>, builds, whoami, date, echo <words>, clear,\nhistory, fortune, weather, uptime, wallpaper <name>, sudo <anything>, coffee, leave',
+      help: () => 'files      ls, cat <file>\nprograms   open <program>, builds, leave\nabout      whoami, date, uptime, weather\nfun        fortune, coffee, echo <words>, sudo <anything>\nscreen     wallpaper <name>, clear, history',
       ls: () => Object.keys(FILES).join('   '),
       cat: (a) => (a[0] ? FILES[a[0]] ?? `cat: ${a[0]}: no such file` : 'cat: which file? (try ls)'),
       open: (a) => { const id = apps[a[0]]; if (!id) return `open: try ${Object.keys(apps).filter((k, i, l) => l.indexOf(k) === i).join(', ')}`; os.open(id); return `Opening ${id}…`; },
