@@ -13,7 +13,8 @@ float n3(vec3 p) {
   return mix(mix(mix(h13(i), h13(i + vec3(1, 0, 0)), f.x), mix(h13(i + vec3(0, 1, 0)), h13(i + vec3(1, 1, 0)), f.x), f.y),
              mix(mix(h13(i + vec3(0, 0, 1)), h13(i + vec3(1, 0, 1)), f.x), mix(h13(i + vec3(0, 1, 1)), h13(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
-float fbm3(vec3 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * n3(p); p = p * 2.07 + 3.1; a *= 0.5; } return s; }
+uniform int uZero;   // always 0: loops start from it so the Windows shader compiler cannot unroll them
+float fbm3(vec3 p) { float s = 0.0, a = 0.5; for (int i = uZero; i < 4; i++) { s += a * n3(p); p = p * 2.07 + 3.1; a *= 0.5; } return s; }
 `;
 
 export const SCENE_VS = /* glsl */ `#version 300 es
@@ -56,7 +57,7 @@ float shadowAt(vec3 n) {
   // a soft window shadow: a rotated disc of taps
   float s = 0.0, a = h13(vWorld * 37.0) * 6.283;
   mat2 R = mat2(cos(a), -sin(a), sin(a), cos(a));
-  for (int i = 0; i < 12; i++) {
+  for (int i = uZero; i < 12; i++) {
     float r = sqrt((float(i) + 0.5) / 12.0) * 2.6, th = float(i) * 2.39996;
     vec2 o = R * vec2(cos(th), sin(th)) * r * uShadowTexel;
     s += texture(uShadow, vec3(p.xy + o, p.z - bias));
@@ -92,7 +93,7 @@ float pencil(vec3 p, vec3 ln) {
     vec2 q = p.xy + wob;
     d = min(d, abs(q.x) + step(0.9, abs(q.y)) * 0.0); d = min(d, abs(q.y));
     d = min(d, abs(length(q) - 0.75));
-    if (uPencil == 4) for (int i = 0; i < 12; i++) { float a = float(i) * 0.5236; d = min(d, lineSeg(q, vec2(0.0), vec2(cos(a), sin(a)) * 3.2)); }
+    if (uPencil == 4) for (int i = uZero; i < 12; i++) { float a = float(i) * 0.5236; d = min(d, lineSeg(q, vec2(0.0), vec2(cos(a), sin(a)) * 3.2)); }
   }
   if (uPencil == 4 && abs(ln.x) > 0.9) {
     vec2 q = p.zy + wob;
@@ -110,9 +111,19 @@ void main() {
   vec3 alb; float rough = 0.7, metal = 0.0, spec = 0.04;
   float occ = vAO.x, sky = vAO.y;
 
+  // the wood colour, worked out once for bench, plywood and limewood (one copy of the code to compile)
+  vec3 wood = vec3(0.0);
+  if (uMat <= 2) {
+    vec3 wp = uMat == 0 ? p + vec3(0.0, 0.0, floor(p.z / 17.5) * 13.7) : p;
+    int wax = uMat == 0 ? 0 : uMat == 1 ? (uPly == 0 ? 2 : 0) : 1;
+    vec3 wl = uMat == 0 ? vec3(0.62, 0.44, 0.29) : uMat == 1 ? vec3(0.86, 0.76, 0.6) : uColor * 1.05;
+    vec3 wd = uMat == 0 ? vec3(0.42, 0.27, 0.16) : uMat == 1 ? vec3(0.74, 0.6, 0.43) : uColor * 0.82;
+    float rs = uMat == 0 ? 0.9 : uMat == 1 ? 1.6 : 2.2, fg = uMat == 0 ? 0.7 : uMat == 1 ? 0.45 : 0.3;
+    wood = woodColor(wp, wax, wl, wd, rs, fg);
+  }
   if (uMat == 0) {
     // the bench: beech, oiled and worn, planks along x
-    alb = woodColor(p + vec3(0.0, 0.0, floor(p.z / 17.5) * 13.7), 0, vec3(0.62, 0.44, 0.29), vec3(0.42, 0.27, 0.16), 0.9, 0.7);
+    alb = wood;
     float seam = smoothstep(0.06, 0.0, abs(fract(p.z / 17.5) - 0.5) * 17.5 - 8.7);
     alb *= 1.0 - 0.5 * seam;
     alb *= 0.85 + 0.3 * fbm3(p * 0.08);
@@ -126,7 +137,7 @@ void main() {
     // birch plywood: pale face grain; layers on the cut edges
     vec3 ax = uPly == 0 ? vec3(1, 0, 0) : uPly == 1 ? vec3(0, 1, 0) : vec3(0, 0, 1);
     float face = abs(dot(ln, ax));
-    vec3 faceCol = woodColor(p, uPly == 0 ? 2 : 0, vec3(0.86, 0.76, 0.6), vec3(0.74, 0.6, 0.43), 1.6, 0.45);
+    vec3 faceCol = wood;
     float layer = dot(p, ax) / 0.13;
     float glue = smoothstep(0.12, 0.0, abs(fract(layer) - 0.5) - 0.42);
     vec3 edgeCol = mix(vec3(0.84, 0.73, 0.57), vec3(0.72, 0.6, 0.44), step(0.5, fract(layer * 0.5)));
@@ -136,7 +147,7 @@ void main() {
     rough = 0.62; spec = 0.035;
   } else if (uMat == 2) {
     // limewood: pale, close grained; turning rings on round parts
-    alb = woodColor(p, 1, uColor * 1.05, uColor * 0.82, 2.2, 0.3);
+    alb = wood;
     alb *= 1.0 - 0.06 * smoothstep(0.4, 0.6, fract(p.y * 9.0 + n3(p * 4.0)));     // tool marks
     rough = 0.65; spec = 0.03;
   } else if (uMat == 3) {
@@ -254,6 +265,7 @@ in vec2 vUv;
 uniform sampler2D uCol, uDepth;
 uniform vec2 uTexel;
 uniform float uFocus, uAperture, uNear, uFar, uTime, uExposure;
+uniform int uZero;
 out vec4 o;
 float lin(float d) { float z = d * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
 float coc(float z) { return clamp(abs(z - uFocus) / z * uAperture, 0.0, 1.0); }
@@ -264,7 +276,7 @@ void main() {
   float c0 = coc(zc);
   vec3 sum = texture(uCol, vUv).rgb; float wsum = 1.0;
   float R = 9.0;               // the widest blur, in pixels
-  for (int i = 0; i < 20; i++) {
+  for (int i = uZero; i < 20; i++) {
     float r = sqrt((float(i) + 0.5) / 20.0), th = float(i) * 2.39996;
     vec2 off = vec2(cos(th), sin(th)) * r * R * uTexel;
     vec2 uv = vUv + off * c0;

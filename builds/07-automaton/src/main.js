@@ -26,7 +26,7 @@ const VIEWS = {
   front: { az: 0.34, el: 0.2, d: 64, fov: 31, at: [1.0, 11.5, 0], walls: 0, apart: 0 },
   side: { az: 1.05, el: 0.16, d: 62, fov: 31, at: [3.0, 11.0, 0], walls: 0, apart: 0 },
   works: { az: 0.18, el: 0.12, d: 52, fov: 31, at: [0.0, 9.0, 0], walls: 1, apart: 0 },
-  apart: { az: 0.42, el: 0.28, d: 82, fov: 31, at: [1.0, 13.0, 3], walls: 0, apart: 1 },
+  apart: { az: 0.42, el: 0.26, d: 100, fov: 31, at: [2.0, 19.0, 3], walls: 0, apart: 1 },
   top: { az: 0.2, el: 0.62, d: 56, fov: 31, at: [0.0, 16.0, 0], walls: 0, apart: 0 },
   scene: { az: 0.25, el: 0.14, d: 36, fov: 30, at: [-2.0, 20.0, 0], walls: 0, apart: 0 },
   cams: { az: 0.78, el: 0.1, d: 36, fov: 30, at: [-2.0, 8.0, 0], walls: 1, apart: 0 },
@@ -39,7 +39,8 @@ const state = { theta: q.has('theta') ? parseFloat(q.get('theta')) : 0, walls: c
 const canvas = document.getElementById('c');
 const { parts, GULLS, LY } = buildModel();
 let R;
-try { R = createRenderer(canvas, parts); } catch (e) { document.getElementById('hint').textContent = e.message; throw e; }
+try { R = await createRenderer(canvas, parts); } catch (e) { document.getElementById('hint').textContent = e.message; throw e; }
+document.getElementById('load').hidden = true;
 const sound = createSound();
 for (const p of parts) {
   let cx = 0, cy = 0, cz = 0; const n = p.mesh.pos.length / 3;
@@ -209,7 +210,8 @@ function frame() {
   // adaptive resolution: frames slower than ~45 fps lower the internal size, quick ones raise it
   if (FIXED_T === null && rawDt < 0.5) {
     perf.gap = perf.gap * 0.9 + rawDt * 0.1; perf.since++;
-    if (perf.since > 30 && perf.gap > 1 / 45 && SCALE > 0.45) { SCALE = Math.max(0.45, SCALE * 0.85); perf.since = 0; perf.gap = 1 / 60; }
+    // very slow frames jump most of the way at once (pixels cost goes with the square of the scale)
+    if (perf.since > 12 && perf.gap > 1 / 45 && SCALE > 0.45) { SCALE = Math.max(0.45, SCALE * Math.max(0.6, Math.min(0.9, Math.sqrt((1 / 55) / perf.gap)))); perf.since = 0; perf.gap = 1 / 50; }
     else if (perf.since > 90 && perf.gap < 1 / 58 && SCALE < SCALE_MAX) { SCALE = Math.min(SCALE_MAX, SCALE * 1.1); perf.since = 0; }
     window.__k.scale = SCALE; window.__k.fps = 1 / perf.gap;
   }

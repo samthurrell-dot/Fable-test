@@ -50,3 +50,22 @@ PC's Intel UHD 615 before, 24 fps after the resolution dropped to its floor; bot
 CPU light bake for build 05 held all four cores, so the number is not fair yet (re-measure).
 **Ratchet checked by counting:** two turns forward, 0 clicks, the lamp turns four times; two turns
 back, 64 clicks, the lamp does not move.
+
+## Round 2 (6 Dec 2026)
+Started with the first-minute check (`tools/bench/first-minute.js`, fresh profile), which found
+what the stills could not:
+1. **A first visit waited 13.7 s for its first picture** behind a dark page. The material shader
+   compiled in one blocking call, with the wood function inlined three times and every loop
+   unrolled by the Windows shader compiler. Now: one wood call for bench, ply and limewood; every
+   loop starts from a `uZero` uniform; the programs compile in the background
+   (`KHR_parallel_shader_compile`) behind a wall-coloured page that says "Setting up the bench…".
+   First picture at **5.4 s** (page ready at 0.7 s).
+2. **The adaptive resolution took 7 s to settle**, with frames of 200–480 ms on the way down. It now
+   jumps in proportion to how slow the frames are: frame gaps over 100 ms end by 7.3 s, 8 of them
+   (was 23 by 18 s).
+3. **Taken apart, the gulls and lighthouse left the top of the frame.** The camera now stands
+   further back and aims higher; every part is in view.
+
+**How it was checked:** first-minute check twice on fresh profiles (numbers above; no black frames,
+no errors); stills of the front and taken apart. The 05 light bake was still running on all four
+cores during these runs, so frame rates are low; re-measure when it ends.

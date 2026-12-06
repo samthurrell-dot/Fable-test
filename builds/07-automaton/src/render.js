@@ -1,18 +1,19 @@
 // src/render.js
 // Draws the automaton: a soft shadow map from the window, every part with its own matrix, glass and
 // faded walls blended last, the strings as lines, then depth of field and the tone curve.
-import { createPrograms, setUniforms, createShadowTarget, createSceneTarget, createTexture } from '../engine/glkit.js';
+import { createProgramsAsync, setUniforms, createShadowTarget, createSceneTarget, createTexture } from '../engine/glkit.js';
 import { perspective, lookAt, multiply, ortho } from '../engine/mat4.js';
 import * as S from './shaders.js';
 
 const SHADOW_SIZE = 2048;          // shadow map size (texels)
 const SHADOW_BOX = 46;             // half width of the area the shadow map covers (cm)
 
-export function createRenderer(canvas, parts) {
+export async function createRenderer(canvas, parts) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   if (!gl) throw new Error('This page needs WebGL2.');
   gl.getExtension('EXT_color_buffer_float');
-  const P = createPrograms(gl, {
+  // compiled off the main thread where the driver allows: a first visit on Windows can take seconds
+  const P = await createProgramsAsync(gl, {
     scene: [S.SCENE_VS, S.SCENE_FS], shadow: [S.SHADOW_VS, S.SHADOW_FS], pick: [S.SHADOW_VS.replace('uLightVP', 'uVP').replace('uLightVP', 'uVP'), S.PICK_FS],
     line: [S.LINE_VS, S.LINE_FS], post: [S.POST_VS, S.POST_FS],
   });
@@ -85,7 +86,7 @@ export function createRenderer(canvas, parts) {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shadow.depth);
     const common = {
       uVP: f.vp, uLightVP: lightVP, uEye: f.eye, uSunDir: f.sunDir, uSunCol: f.sunCol, uSkyCol: f.skyCol, uBounceCol: f.bounceCol,
-      uShadow: 0, uShadowTexel: [1 / SHADOW_SIZE, 1 / SHADOW_SIZE], uTime: f.time, uLampGlow: f.lampGlow,
+      uShadow: 0, uShadowTexel: [1 / SHADOW_SIZE, 1 / SHADOW_SIZE], uTime: f.time, uLampGlow: f.lampGlow, uZero: 0,
     };
     const drawPart = (p, alpha) => {
       const flags = (p.bands ? 1 : 0) | (p.belly ? 2 : 0) | (p.ruler ? 4 : 0) | (f.selected === p.group ? 8 : 0) | (p.glass ? 16 : 0);
@@ -122,7 +123,7 @@ export function createRenderer(canvas, parts) {
     gl.useProgram(P.post.program);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, target.color);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, target.depth);
-    setUniforms(gl, P.post, { uCol: 0, uDepth: 1, uTexel: [1 / w, 1 / h], uFocus: f.focus, uAperture: f.aperture, uNear: f.near, uFar: f.far, uTime: f.time, uExposure: f.exposure });
+    setUniforms(gl, P.post, { uCol: 0, uDepth: 1, uTexel: [1 / w, 1 / h], uFocus: f.focus, uAperture: f.aperture, uNear: f.near, uFar: f.far, uTime: f.time, uExposure: f.exposure, uZero: 0 });
     gl.bindVertexArray(postVAO); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST);
   }
