@@ -151,11 +151,14 @@ void main() {
     if ((uFlags & 1) != 0) { float y = p.y; c = (y > 1.8 && y < 3.4) || (y > 5.0 && y < 6.6) ? vec3(0.62, 0.17, 0.14) : uColor; }
     if ((uFlags & 2) != 0) c = mix(c, vec3(0.78, 0.78, 0.74), smoothstep(-0.05, -0.5, p.y));
     float stroke = n3(p * vec3(1.2, 9.0, 9.0) + uSeed) * 0.6 + n3(p * vec3(2.0, 22.0, 22.0)) * 0.4;
-    c *= 0.9 + 0.16 * stroke;
+    c *= 0.84 + 0.28 * stroke;
     c *= 0.94 + 0.1 * fbm3(p * 1.5);
     float wear = smoothstep(0.8, 0.92, fbm3(p * 2.4 + 3.0) + (0.1 - occ) * 0.5);
     alb = mix(c, vec3(0.86, 0.76, 0.6), wear * 0.85);
     rough = 0.88; spec = 0.025;
+  } else if (uMat == 11) {
+    // PVA glue squeezed out of a joint and left: amber where thick, glossy, a little uneven
+    alb = vec3(0.72, 0.58, 0.36) * (0.85 + 0.25 * n3(p * 6.0)); rough = 0.22; spec = 0.05;
   } else if (uMat == 5) {
     alb = vec3(0.86, 0.82, 0.74) * (0.85 + 0.15 * sin(p.x * 40.0 + p.y * 40.0)); rough = 0.9;
   } else if (uMat == 6) {
@@ -267,8 +270,10 @@ void main() {
     vec2 uv = vUv + off * c0;
     float z = lin(texture(uDepth, uv).r);
     float c = coc(z);
-    // a sample may blur over this pixel if it is itself blurred that far, or behind us in focus terms
-    float w = smoothstep(r - 0.15, r + 0.15, max(c, z > zc ? c0 : c) + 0.02);
+    // a sample counts only if its own blur reaches this pixel; one behind us also no further than ours,
+    // or a blurred part near the lens turns see-through at its edges, like glass
+    float cs = z > zc + 0.5 ? min(c, c0) : max(c, c0 * step(abs(z - zc), 0.5));
+    float w = smoothstep(r - 0.15, r + 0.15, cs + 0.02);
     sum += texture(uCol, uv).rgb * w; wsum += w;
   }
   vec3 col = sum / wsum * uExposure;

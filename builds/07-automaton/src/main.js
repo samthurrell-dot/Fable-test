@@ -28,6 +28,7 @@ const VIEWS = {
   works: { az: 0.18, el: 0.12, d: 52, fov: 31, at: [0.0, 9.0, 0], walls: 1, apart: 0 },
   apart: { az: 0.42, el: 0.28, d: 82, fov: 31, at: [1.0, 13.0, 3], walls: 0, apart: 1 },
   top: { az: 0.2, el: 0.62, d: 56, fov: 31, at: [0.0, 16.0, 0], walls: 0, apart: 0 },
+  scene: { az: 0.25, el: 0.14, d: 36, fov: 30, at: [-2.0, 20.0, 0], walls: 0, apart: 0 },
   cams: { az: 0.78, el: 0.1, d: 36, fov: 30, at: [-2.0, 8.0, 0], walls: 1, apart: 0 },
 };
 const v0 = VIEWS[q.get('view')] ? q.get('view') : 'front';
@@ -189,7 +190,8 @@ function explodeOffset(v) { const e = ease(state.apart); return [v[0] * e, v[1] 
 const ease = (t) => t * t * (3 - 2 * t);
 
 // ---- sizes: internal resolution with a cap, lowered if frames are slow
-let SCALE = PHONE ? 0.75 : 1;
+const SCALE_MAX = PHONE ? 0.75 : 1;
+let SCALE = SCALE_MAX;
 function sizes() {
   const dpr = Math.min(devicePixelRatio || 1, 2);
   const cw = Math.round(innerWidth * dpr), ch = Math.round(innerHeight * dpr);
@@ -200,10 +202,17 @@ function sizes() {
 
 // ---- the frame
 let lastFrame = null, lastNow = performance.now() / 1000, t0 = lastNow, handBase = 0, handT = 0, lastLifts = null, lastTurn = 0;
-const perf = { ema: 16, n: 0 };
+const perf = { ema: 16, n: 0, gap: 1 / 60, since: 0 };
 function frame() {
   requestAnimationFrame(frame);
-  const now = performance.now() / 1000, dt = Math.min(0.05, now - lastNow); lastNow = now;
+  const now = performance.now() / 1000, rawDt = now - lastNow, dt = Math.min(0.05, rawDt); lastNow = now;
+  // adaptive resolution: frames slower than ~45 fps lower the internal size, quick ones raise it
+  if (FIXED_T === null && rawDt < 0.5) {
+    perf.gap = perf.gap * 0.9 + rawDt * 0.1; perf.since++;
+    if (perf.since > 30 && perf.gap > 1 / 45 && SCALE > 0.45) { SCALE = Math.max(0.45, SCALE * 0.85); perf.since = 0; perf.gap = 1 / 60; }
+    else if (perf.since > 90 && perf.gap < 1 / 58 && SCALE < SCALE_MAX) { SCALE = Math.min(SCALE_MAX, SCALE * 1.1); perf.since = 0; }
+    window.__k.scale = SCALE; window.__k.fps = 1 / perf.gap;
+  }
   // the crank: the hand, or the viewer
   const prevTheta = state.theta;
   if (FIXED_T !== null) {
@@ -227,7 +236,7 @@ function frame() {
   // the mechanism
   const s = FIXED_T !== null ? mechanismAt(state.theta) : mechanism(state.theta, dt);
   if (s.clicked) sound.ratchet();
-  if (lastLifts && lastLifts.whaleLift - s.lifts.whaleLift > 0.6) sound.drop();
+  if (s.dropped) sound.drop();
   if (Math.floor(state.theta / (Math.PI * 2)) !== lastTurn) { lastTurn = Math.floor(state.theta / (Math.PI * 2)); sound.creak(); }
   lastLifts = s.lifts;
   // part matrices
@@ -236,17 +245,19 @@ function frame() {
     const pose = p.pose ? p.pose(s) : M.id();
     p.matrix = e > 0.0005 ? M.mul(M.t(p.explode[0] * e, p.explode[1] * e, p.explode[2] * e), pose) : pose;
   }
-  // strings: from each gull's wing roots down to the heart follower's cross bar
+  // strings: from each wing, over the pulley on its gull's wire, down to the heart follower's cross bar
   const gf = parts.find((p) => p.followerOf === 'gulls');
   const bar = gf.matrix, bx = bar[12], by = bar[13] + CAMS.gulls.rod - 0.2, bz = bar[14];
-  const lines = [];
+  const lines = [], wings = parts.filter((p) => p.name === 'Wing');
+  const at = (m, v) => [m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12], m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13], m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14]];
   GULLS.forEach((g, i) => {
-    const body = parts.filter((p) => p.name === 'Gull')[i].matrix;
-    for (const side of [1, -1]) {
-      const wx = body[12] + body[8] * side * 0.35, wy = body[13] - 0.3, wz = body[14] + body[10] * side * 0.35;
-      const endZ = bz + (i === 0 ? -2.5 : 2.5) * 0.9 + side * 0.15;
-      lines.push(wx, wy, wz, bx + (g.x - bx) * 0.0 + side * 0.1, by, endZ);
-    }
+    const P = g.pulley.map((v, k) => v + explodeOffset([0, 13, 0])[k]);
+    [1, -1].forEach((side, j) => {
+      const w = at(wings[i * 2 + j].matrix, [1.1, 0, 0]);
+      const top = [P[0], P[1] + 0.26, P[2] + side * 0.08], bot = [P[0] + 0.26, P[1], P[2] + side * 0.08];
+      const end = [bx, by, bz + Math.max(-2.4, Math.min(2.4, g.z)) + side * 0.12];
+      lines.push(...w, ...top, ...top, ...bot, ...bot, ...end);
+    });
   });
   // draw
   const sz = sizes();
@@ -255,7 +266,7 @@ function frame() {
   const focus = Math.hypot(...sub(cam.at, eye));
   const lampFacing = Math.max(0, Math.cos(s.lamp - Math.atan2(-(eye[2] - LANTERN.z), eye[0] - LANTERN.x)));
   lastFrame = { w: sz.w, h: sz.h, vp, eye, ...LIGHT, time: FIXED_T ?? now - t0, wallFade: state.walls, selected: state.selected,
-    focus, aperture: 2.6 * (cam.d < 40 ? 1.3 : 1), near: 2, far: 600, exposure: 1.0, lines, lampGlow: 0.6 + 2.2 * Math.pow(lampFacing, 6) };
+    focus, aperture: 1.2, near: 2, far: 600, exposure: 0.9, lines, lampGlow: 0.6 + 2.2 * Math.pow(lampFacing, 6) };
   const tA = performance.now();
   R.draw(lastFrame);
   perf.ema = perf.ema * 0.95 + (performance.now() - tA) * 0.05; perf.n++;

@@ -27,3 +27,26 @@ screens); the room had no corner, so side views showed a void.
 taken apart; a drag round the crank (theta moved 11.4 rad, two turns); a click on the lighthouse
 gave its label; on a fresh profile the hand turned it 5.7 rad in 5 s with no errors; draw 5–8 ms a
 frame at 1280×720; at 390×844 with touch the whole box and crank fit.
+
+## Round 1 (6 Dec 2026)
+Three weakest things, from stills at front, scene, cams and taken apart:
+1. **The cams looked like glass rims.** Two faults. The side walls of every extruded shape were
+   wound inside out (`extrude` in `engine/meshkit.js`, both outline directions), so the near rim was
+   culled and you saw the far rim from inside. And the depth-of-field pass gathered in-focus
+   background into blurred foreground pixels, so near parts went see-through at their edges. Both
+   fixed (the gather now only takes a sample whose own blur reaches the pixel); aperture halved.
+2. **The whale never dived, and never surfaced.** A flat foot rides the convex hull of a cam, so on
+   the snail it rolled over the step instead of dropping. The whale now has a roller follower
+   (`followRoller` in `engine/cams.js`), its snail is mirrored so the shaft's turn climbs the spiral,
+   and its rod is 2 cm longer so it clears the front waves. Measured over four turns: slowest rise
+   0.006 cm per quarter degree, the drop 1.7 cm in a quarter degree, four dives; the knock sound
+   now fires on the dive (it never fired before).
+3. **The scene top was plastic, not milk paint.** Deeper blues, stronger brush strokes, white foam
+   dabbed along every crest. Also from the brief: the gull strings now run over turned brass
+   pulleys on the wires, and real glue beads sit in the box's inside joints.
+
+Also: adaptive internal resolution (it was missing). **Frame rate:** 9.8 fps at 1920×1080 on this
+PC's Intel UHD 615 before, 24 fps after the resolution dropped to its floor; both measured while a
+CPU light bake for build 05 held all four cores, so the number is not fair yet (re-measure).
+**Ratchet checked by counting:** two turns forward, 0 clicks, the lamp turns four times; two turns
+back, 64 clicks, the lamp does not move.

@@ -18,7 +18,7 @@ export const M = {
 const chain = (...ms) => ms.reduce((a, b) => M.mul(a, b));
 
 // ---- materials (the shader switches on these)
-export const MAT = { BENCH: 0, PLY: 1, LIME: 2, BRASS: 3, PAINT: 4, STRING: 5, WALL: 6, STEEL: 7, GLASS: 8, PENCIL: 9, LENS: 10 };
+export const MAT = { BENCH: 0, PLY: 1, LIME: 2, BRASS: 3, PAINT: 4, STRING: 5, WALL: 6, STEEL: 7, GLASS: 8, PENCIL: 9, LENS: 10, GLUE: 11 };
 
 // ---- the layout
 export const SHAFT_Y = 6.0;               // height of the crankshaft above the bench
@@ -27,8 +27,8 @@ const STAGE = BOX.top + 0.9;              // top of the stage board
 export const CAMS = {
   // rod: length of the follower's dowel above its foot, so its top meets the figure it drives
   boat: { x: -10.5, kind: 'eccentric', o: { R: 2.2, e: 0.8 }, phase: 0.0, rod: 9.75 },
-  whale: { x: -4.0, kind: 'snail', o: { r0: 1.6, r1: 3.6 }, phase: 0.0, rod: 7.4 },
-  spout: { x: -2.6, kind: 'lobe', o: { r0: 1.5, h: 1.1, w: 0.7, at: 0.45 }, phase: 0.0, rod: 7.2 },
+  whale: { x: -4.0, kind: 'snail', o: { r0: 1.6, r1: 3.6 }, phase: 0.0, rod: 9.4, roller: 0.35, mirror: true },   // a roller, so it drops off the step; mirrored so the shaft's turn climbs the spiral
+  spout: { x: -2.6, kind: 'lobe', o: { r0: 1.5, h: 1.1, w: 0.7, at: 0.45 }, phase: 0.0, rod: 9.2 },
   gulls: { x: 3.0, kind: 'heart', o: { r0: 1.6, r1: 3.0 }, phase: 1.3, rod: 11.3 },
   waves: { x: 6.5, kind: 'eccentric', o: { R: 1.8, e: 0.6 }, phase: 2.1, rod: 4.2 },
 };
@@ -38,7 +38,7 @@ export const LANTERN = { x: PIN.x + 0.4 + 0.6 + PIN.pinR * 6 / 12, z: 0, r: PIN.
 const CRANK = { x: 17.4, arm: 3.6 };
 const LIGHTHOUSE = { x: LANTERN.x, z: 0 };
 
-for (const k in CAMS) { const c = CAMS[k]; c.outline = camOutline(c.kind, c.o); c.lift = liftTable(c.outline); }
+for (const k in CAMS) { const c = CAMS[k]; c.outline = camOutline(c.kind, c.o); if (c.mirror) c.outline = c.outline.map(([x, y]) => [-x, y]); c.lift = liftTable(c.outline, 1440, [0, 1], c.roller || 0); }
 const gear = pinWheel({ pins: PIN.pins, staves: PIN.staves });
 
 // a cam's own frame: its outline lies in local xy and is extruded along local z; local z is the
@@ -64,6 +64,22 @@ export function buildModel() {
   const side = (s) => add({ name: s < 0 ? 'Left side' : 'Right side', info: 'Birch plywood. The crankshaft runs through a brass bush in it.',
     mesh: translate(roundedBox(T, BOX.top - T, D, 0.1), [s * (W / 2 - T / 2), T + (BOX.top - T) / 2, 0]), mat: MAT.PLY, ply: 0, explode: [s * 9, 0, 0], wall: true, pencil: s > 0 ? 2 : 0 });
   side(-1); side(1);
+  // glue: thin uneven beads along the inside joints of the box
+  {
+    const T2 = T, x0 = BOX.x0 + T2, x1 = BOX.x1 - T2, zb = BOX.z0 + T2, y0 = T2, y1 = BOX.top;
+    const bead = (a, b, seed) => {
+      const path = []; for (let i = 0; i <= 24; i++) { const u = i / 24; path.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]); }
+      // a little wander, as a finger leaves it
+      for (const q of path) { q[0] += 0.03 * Math.sin(q[1] * 2.1 + seed); q[2] += 0.03 * Math.sin(q[0] * 1.7 + seed * 2); }
+      const m = tube(path, 0.09 + 0.02 * (seed % 2), 6);
+      return m;
+    };
+    const beads = [
+      bead([x0, y0, zb], [x1, y0, zb], 1), bead([x0, y0, zb], [x0, y0, BOX.z1], 2), bead([x1, y0, zb], [x1, y0, BOX.z1], 3),
+      bead([x0, y0, zb], [x0, y1, zb], 4), bead([x1, y0, zb], [x1, y1, zb], 5), bead([x0, y1, zb], [x1, y1, zb], 6),
+    ];
+    add({ name: 'Glue', info: 'PVA glue squeezed out of the joints and left to dry.', mesh: merge(...beads), mat: MAT.GLUE, explode: [0, -3, 0] });
+  }
   add({ name: 'Stage', info: 'The top board. Followers pass through brass-lined holes in it.', mesh: translate(roundedBox(W + 1, T, D + 1, 0.14), [0, BOX.top + T / 2, 0]), mat: MAT.PLY, ply: 1, explode: [0, 7, 0] });
   add({ name: 'Front rail', info: 'Stiffens the open front.', mesh: translate(roundedBox(W - 2 * T, 1.2, T, 0.1), [0, BOX.top - 0.6, BOX.z1 - T / 2]), mat: MAT.PLY, ply: 2, explode: [0, 4, 6] });
   add({ name: 'Guide rail', info: 'Holds the followers upright so they only move up and down.', mesh: translate(roundedBox(W - 2 * T, 0.9, 2.6, 0.1), [0, 11.6, 0]), mat: MAT.PLY, ply: 1, explode: [0, 4.5, 0] });
@@ -99,10 +115,12 @@ export function buildModel() {
     add({ name: LABEL[key][0], info: LABEL[key][1], mesh: extrude(c.outline, CAM_T, { bev: 0.12 }), mat: MAT.PLY, ply: 2, pencil: 3, camKind: key,
       moving: true, explode: [0, -1.5, 7 + k * 1.2], pose: (s) => camFrame(c.x, s.theta + c.phase) });
     // the follower: a flat foot, a dowel rod; its top carries the figure
-    const foot = cylinder(0.95, 0, 0.32, 24, 0.06);
+    // a roller in a brass fork for the snail (it must drop off the step), a flat foot for the rest
+    const foot = c.roller ? merge(transform(cylinder(c.roller, -0.45, 0.45, 20, 0.04), M.rz(-Math.PI / 2)),
+      translate(roundedBox(1.2, 0.25, 0.5, 0.06), [0, c.roller + 0.1, 0])) : cylinder(0.95, 0, 0.32, 24, 0.06);
     const rod = cylinder(key === 'spout' ? 0.16 : 0.3, 0.3, c.rod, 16, 0.04);
     const extra = key === 'gulls' ? [transform(cylinder(0.08, -2.6, 2.6, 8), chain(M.t(0, c.rod - 0.2, 0), M.rx(Math.PI / 2)))] : [];
-    add({ name: key === 'spout' ? 'Spout pusher' : 'Follower', info: 'A limewood dowel on a flat foot. It rests on its cam and rises and falls with it.',
+    add({ name: key === 'spout' ? 'Spout pusher' : 'Follower', info: c.roller ? 'A limewood dowel on a small roller. The roller drops off the snail’s step, so the whale dives.' : 'A limewood dowel on a flat foot. It rests on its cam and rises and falls with it.',
       mesh: merge(foot, rod, ...extra), mat: key === 'spout' ? MAT.BRASS : MAT.LIME, color: [0.86, 0.78, 0.62], moving: true, explode: [0, 2.5, 7 + k * 1.2], followerOf: key,
       pose: (s) => M.t(c.x, SHAFT_Y + c.lift(s.theta + c.phase), key === 'spout' ? 0.0 : 0) });
     k++;
@@ -147,17 +165,35 @@ export function buildModel() {
     pose: (s) => M.t(CAMS.waves.x - 2.4 + s.waveX, 14.5, -1.6) });
 
   // -- the scene on top: waves (three rows of turned and painted profiles)
+  const crest = (x, h, phase) => h + 0.55 * Math.sin(x * 0.75 + phase) + 0.18 * Math.sin(x * 1.9 + phase * 2);
   const waveRow = (z, h, phase, color, nm) => {
     const pts = [], x0 = -15.6, x1 = 7.5, n = 90;
-    for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * (i / n); pts.push([x, h + 0.55 * Math.sin(x * 0.75 + phase) + 0.18 * Math.sin(x * 1.9 + phase * 2)]); }
+    for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * (i / n); pts.push([x, crest(x, h, phase)]); }
     pts.push([x1, 0], [x0, 0]);
-    return add({ name: nm, info: 'Limewood, painted with milk paint. Each row slides sideways, the middle one against the others.', mesh: transform(extrude(pts, 0.7, { bev: 0.12 }), M.t(0, STAGE, z)), mat: MAT.PAINT, color,
+    const row = add({ name: nm, info: 'Limewood, painted with milk paint. Each row slides sideways, the middle one against the others.', mesh: transform(extrude(pts, 0.7, { bev: 0.12 }), M.t(0, STAGE, z)), mat: MAT.PAINT, color,
       moving: true, explode: [0, 10, z * 0.6], pose: null, wave: true });
+    // white foam laid on along each crest with a loaded brush: a thin strip, a little proud of the wood
+    const foam = [];
+    for (let i = 1; i < n; i++) {
+      const xa = x0 + (x1 - x0) * ((i - 1) / n), xb = x0 + (x1 - x0) * (i / n), xc = x0 + (x1 - x0) * ((i + 1) / n);
+      if (!(crest(xb, h, phase) >= crest(xa, h, phase) && crest(xb, h, phase) >= crest(xc, h, phase))) continue;
+      const top = [], bot = [], span = 1.1 + 0.3 * Math.sin(i * 1.7);
+      for (let k = 0; k <= 12; k++) {
+        const x = xb - span + (2 * span * k) / 12; if (x < x0 + 0.1 || x > x1 - 0.1) continue;
+        const y = crest(x, h, phase), w = 0.2 * Math.sin(Math.PI * k / 12) + 0.03;
+        top.push([x, y + 0.015]); bot.unshift([x, y - w]);
+      }
+      if (top.length > 3) foam.push(transform(extrude([...top, ...bot], 0.76, { bev: 0.05 }), M.t(0, STAGE, z)));
+    }
+    const fm = add({ name: 'Foam', info: 'White milk paint, dabbed on the crests.', mesh: merge(...foam), mat: MAT.PAINT, color: [0.9, 0.9, 0.86], moving: true, explode: [0, 10, z * 0.6], pose: null, wave: true });
+    row.foam = fm;
+    return row;
   };
-  const w1 = waveRow(-4.6, 3.0, 0.0, [0.14, 0.29, 0.4], 'Waves');
-  const w2 = waveRow(-1.6, 2.4, 1.7, [0.2, 0.39, 0.48], 'Waves');
-  const w3 = waveRow(1.7, 1.8, 3.1, [0.28, 0.5, 0.56], 'Waves');
+  const w1 = waveRow(-4.6, 3.0, 0.0, [0.07, 0.18, 0.3], 'Waves');
+  const w2 = waveRow(-1.6, 2.4, 1.7, [0.1, 0.25, 0.36], 'Waves');
+  const w3 = waveRow(1.7, 1.8, 3.1, [0.16, 0.34, 0.42], 'Waves');
   w1.pose = (s) => M.t(s.waveX, 0, 0); w2.pose = (s) => M.t(-s.waveX * 0.8, 0, 0); w3.pose = (s) => M.t(s.waveX * 0.6, 0, 0);
+  for (const w of [w1, w2, w3]) w.foam.pose = w.pose;
 
   // boat: hull (lofted), mast, sail; pivots on a post at its stern
   const hull = shapedSphere(([x, y, z]) => {
@@ -186,7 +222,7 @@ export function buildModel() {
   const fluke = transform(extrude([[0, 0], [-0.8, 0.9], [-1.5, 1.15], [-1.25, 0.2], [-1.25, -0.2], [-1.5, -1.15], [-0.8, -0.9]], 0.18, { bev: 0.05 }), chain(M.t(-3.0, -0.2, 0), M.rx(Math.PI / 2), M.rz(0.25)));
   const whaleMesh = merge(whale, fluke);
   const whalePose = (s) => chain(M.t(CAMS.whale.x, s.whaleY, 0), M.rz(s.whaleTilt));
-  add({ name: 'Whale', info: 'Carved limewood on the snail cam’s follower. It rises slowly and dives when the follower drops off the step.', mesh: whaleMesh, mat: MAT.PAINT, color: [0.3, 0.36, 0.42], moving: true, explode: [0, 13, 0], pose: whalePose, belly: true });
+  add({ name: 'Whale', info: 'Carved limewood on the snail cam’s follower. It rises slowly and dives when the follower drops off the step.', mesh: whaleMesh, mat: MAT.PAINT, color: [0.17, 0.21, 0.27], moving: true, explode: [0, 13, 0], pose: whalePose, belly: true });
   // spout: brass wires fanning out, with painted white drops at the tips
   const spoutParts = [];
   for (let i = 0; i < 7; i++) {
@@ -214,6 +250,11 @@ export function buildModel() {
       add({ name: 'Wing', info: 'Hinged to the body with a wire pin. When its string is pulled down, it rises.', mesh: wing, mat: MAT.PAINT, color: [0.82, 0.83, 0.82], moving: true, explode: [0, 15, side * 2],
         pose: (s) => chain(base(s), M.t(0.1, 0.12, side * 0.3), M.rx(-side * s.wing), M.ry(-side * Math.PI / 2), M.rx(-side * Math.PI / 2)) });
     }
+    // a brass pulley on the wire: both wing strings run over it, down to the heart cam's follower
+    g.pulley = [g.x + 0.05, g.y - 1.7, g.z];
+    add({ name: 'Pulley', info: 'A turned brass pulley with two grooves. The wing strings run over it, so a pull down on the follower lifts the wings.',
+      mesh: transform(lathe([[0, -0.16], [0.3, -0.16], [0.22, -0.08], [0.3, 0], [0.22, 0.08], [0.3, 0.16], [0, 0.16]], 20, { sharp: [1, 2, 3, 4, 5] }), chain(M.t(...g.pulley), M.rx(Math.PI / 2))),
+      mat: MAT.BRASS, explode: [0, 13, 0] });
     add({ name: 'Gull wire', info: 'Brass wire, bent by hand.', mesh: tube([[g.x, STAGE, g.z], [g.x - 0.2, (STAGE + g.y) / 2, g.z], [g.x, g.y - 0.3, g.z]], 0.045, 6), mat: MAT.BRASS, explode: [0, 12, 0] });
   });
 
@@ -256,7 +297,7 @@ export function buildModel() {
 
 // ---- the state of the mechanism for a crank angle (and the ratchet's memory)
 const ratchetState = ratchet({ teeth: 16 });
-let lastTheta = 0, whaleV = 0, lastWhale = null;
+let lastTheta = 0, whaleV = 0, lastWhale = null, whaleHigh = false;
 export function resetMechanism(theta) { ratchetState.reset(gear.pinion(theta) * -1); lastTheta = theta; }
 export function mechanism(theta, dt = 1 / 60) {
   const pin = gear.pinion(theta);                       // pinion angle (negative of forward)
@@ -271,15 +312,19 @@ export function mechanism(theta, dt = 1 / 60) {
   const wy = whaleLift;
   if (lastWhale !== null && dt > 0) whaleV = whaleV * 0.8 + ((wy - lastWhale) / dt) * 0.2;
   lastWhale = wy;
+  // the dive: the roller has fallen off the step (counted once, when it lands)
+  let dropped = false;
+  if (whaleLift > C.whale.o.r1 - 0.3) whaleHigh = true;
+  else if (whaleHigh && whaleLift < C.whale.o.r0 + 0.8) { whaleHigh = false; dropped = true; }
   const bc = bellCrank(waveLift - 2.0, 2.4, 2.4);
   lastTheta = theta;
   return {
     theta,
     pinion: pin,
     lamp: -r.driven,
-    pawl: r.pawl, clicked: r.clicked,
+    pawl: r.pawl, clicked: r.clicked, dropped,
     boatTilt: Math.asin(Math.max(-1, Math.min(1, (boatLift - 2.2) / 3.0))),
-    whaleY: SHAFT_Y + whaleLift + 7.7,
+    whaleY: SHAFT_Y + whaleLift + 9.7,
     whaleTilt: Math.max(-0.45, Math.min(0.18, whaleV * 0.02)),
     spout: Math.max(0, Math.min(1, (spoutLift - 1.55) / 0.95)),
     wing: 0.9 - (gullLift - 1.6) / 1.4 * 1.25,

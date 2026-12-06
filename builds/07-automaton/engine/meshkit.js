@@ -189,7 +189,8 @@ export function extrude(outline, d, { bev = 0.04 } = {}) {
   }
   for (let i = 0; i < n; i++) for (let j = 0; j < R - 1; j++) {
     const a = base + i * R + j, c = base + (i + 1) * R + j;
-    if (sgn > 0) m.idx.push(a, c, c + 1, a, c + 1, a + 1); else m.idx.push(a, c + 1, c, a, a + 1, c + 1);
+    // counter-clockwise seen from outside, whichever way the outline runs
+    if (sgn > 0) m.idx.push(a, c + 1, c, a, a + 1, c + 1); else m.idx.push(a, c, c + 1, a, c + 1, a + 1);
   }
   return m;
 }

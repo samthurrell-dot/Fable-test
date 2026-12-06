@@ -60,10 +60,26 @@ export function followFlat(outline, theta, dir = [0, 1]) {
   return { lift: best, contact: [bx, by] };
 }
 
+// Height of a roller's centre (radius rho) resting on the outline, at cam angle theta. Unlike a flat
+// foot, a roller drops into hollows and off steps: a snail cam needs one, or its follower just rolls
+// over the step's tip (a flat foot rides the outline's convex hull).
+export function followRoller(outline, theta, rho = 0.35, dir = [0, 1]) {
+  const c = Math.cos(theta), s = Math.sin(theta), px = -dir[1], py = dir[0];
+  let best = -1e9;
+  for (const [x, y] of outline) {
+    const rx = c * x - s * y, ry = s * x + c * y;
+    const side = rx * px + ry * py; if (Math.abs(side) >= rho) continue;
+    const h = rx * dir[0] + ry * dir[1] + Math.sqrt(rho * rho - side * side);
+    if (h > best) best = h;
+  }
+  return { lift: best };
+}
+
 // A table of lifts round one turn, for fast lookups (linear between entries).
-export function liftTable(outline, n = 720, dir = [0, 1]) {
+// roller: 0 for a flat foot, else the roller's radius.
+export function liftTable(outline, n = 720, dir = [0, 1], roller = 0) {
   const t = new Float32Array(n + 1);
-  for (let i = 0; i <= n; i++) t[i] = followFlat(outline, (i / n) * TAU, dir).lift;
+  for (let i = 0; i <= n; i++) t[i] = roller ? followRoller(outline, (i / n) * TAU, roller, dir).lift : followFlat(outline, (i / n) * TAU, dir).lift;
   return (theta) => {
     let u = (theta / TAU) % 1; if (u < 0) u += 1;
     const f = u * n, i = Math.floor(f), k = f - i;
