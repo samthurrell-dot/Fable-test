@@ -99,6 +99,13 @@ the mend on half-run marks; a busy frame turned a quick tap into a press; the sn
 too quick to see. A lesson for the ladder: screenshots on this PC take longer than a one-second
 reaction, so brief things are checked by sampling the page every 50 ms, not by pictures.
 
+## 6 Dec 2026, later: after Sam played them
+Sam found the clay film stalled at every change of shape, and that the thermostat's secrets needed no
+thought. The stall is the lesson: my checks drew single pictures through test handles that wait for
+everything, and never watched the film play from a cold start as a viewer does. A probe that logs
+every held picture found it in one run. The thermostat's secrets are now small puzzles in the world
+(02 round 7, 04 round 7).
+
 ## Where I would take the set next
 - Each build's own list is at the end of its diary.
 - Run the right bench after every round, not only after Sam finds something.
