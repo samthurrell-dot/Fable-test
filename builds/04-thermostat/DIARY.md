@@ -1,7 +1,7 @@
 # 04 The thermostat: dev diary
 
 Built on 5 Dec 2026 by Claude Opus 5.5: v1, four rounds of my own, then round 5 after Sam played it,
-and round 6 on 6 Dec from the "where next" list below.
+round 6 on 6 Dec from the "where next" list below, and round 7 the same day after Sam played round 6.
 The brief: a round wall thermostat whose 1980s LCD face shows a little world; every degree changes
 something, and there are secrets to find. The overview of all the builds is in `/DIARY.md`.
 
@@ -30,6 +30,7 @@ something, and there are secrets to find. The overview of all the builds is in `
 | Round 4 | Stills before and during a lightning frame; the room at 1, 27 and 38 °C. | The room light now follows the dial; 56 fps while turning. |
 | Round 5 | Real clicks and a real flick through `cdp.py` (below). | Each reaction and the flick seen working. Sam: "that's all working more like I expected". |
 | Round 6 | The tap map at three temperatures on laptop and phone; real clicks and finger taps on each new thing; sampling segments after a tap; fixed stills of the new secrets; tilt through the browser's orientation override (below). | Every new tap and both new secrets found by real input; tap areas measured before and after. |
+| Round 7 | Sam: the secrets need no thought. Every new puzzle tried by real clicks, the wrong move first; a map of what taps hit round the house; finger taps on a phone; stills of each puzzle's steps (below). | All nine found by real input and every near miss refused; three faults found and fixed on the way. |
 
 **Round 5 in more detail.** Sam found it beautiful but with little to do. To check the new things
 work with real input:
@@ -64,6 +65,35 @@ work with real input:
 ![Round 6: the two tap secrets step by step](diary/round6-tap-secrets.jpg)
 ![Round 6: the phone tilted left, level and right](diary/round6-tilt.jpg)
 
+**Round 7 in more detail.** Sam: "there isn't really any intuition or logic or intelligence required
+to work out the secrets". Eight of the eleven were "hold the ring on a number"; the riddles only hid
+which number. I rebuilt them as nine small puzzles, each with three parts: something on the panel
+that wants something (a hedgehog asleep under the tree, a sun squinting in the heat, a frog waiting
+for a kiss, a cat that hates rain), an action with verbs the world already had (a tap, or a tap just
+after another), and the right season or weather. A near miss answers back: the hedgehog twitches and
+sleeps on in winter, the frog just hops, the sun just winks.
+1. **The right move and the wrong one, by real clicks.** For each puzzle I made the near miss first,
+   then the answer, and read back the secret and the found list after each click. Hedgehog: asleep at
+   12 °C going down and at 0 °C, woken at 11 °C going up. Skater alone, nothing; snowman then skater,
+   the figure of eight. Sun at 13 °C, the rainbow; at 16 °C with no rain, nothing. Door while raining,
+   no cat; door at 16 °C after the rain, the cat. Frog alone, a hop; person then frog, the heart.
+   Sun at 40 °C alone, a wink; person then sun, the shades.
+2. **What the first run found.** The rainbow and the cat failed at first. Reading what each click hit
+   showed why: my tap on the sun landed on the swallows the bird had just sent up, and a quick turn
+   from 0 to 20 had counted as rain, so the cat went out at 20 °C. Rain now has to last two seconds,
+   and the sun has its own small tap area.
+3. **Can you tap the house?** A map of what a tap hits round the house (one letter for each spot)
+   showed the bird on the roof covering most of it and the person in front covering the door. The
+   door now has its own area, so "let them out" works where you would tap. The map after shows the
+   door, the bird on the roof and the person's body each clear.
+4. **Old secrets still work?** Three knocks on the ice, yes. The cold snap failed after resting at
+   40: it was timed from arriving at 40, not leaving it, a fault since round 5. Fixed; a slow turn
+   down still does not count.
+5. **On a phone.** Finger taps at 390 px: snowman then skater, and person then frog, both found.
+
+![Round 7: each puzzle step by step (stills)](diary/round7-puzzles.jpg)
+![Round 7: on a phone, the figure of eight and the frog prince found by finger taps](diary/round7-phone-taps.jpg)
+
 **What I could not confirm:** a real finger on a real phone (touch and tilt were emulated), the sound
 by ear, and a stronger graphics chip.
 
@@ -82,7 +112,9 @@ by ear, and a stronger graphics chip.
 
 ## The aha moments
 - **The secrets list gave the answers away.** It showed "Something at 13 °C?", which turned discovery
-  into a checklist. Riddles ("Unlucky for some.") keep the hunt.
+  into a checklist. Riddles ("Unlucky for some.") kept the hunt, but only for a while: a riddle that
+  hides a number is still "find the number". Sam saw that; I had not. A secret is worth finding when
+  the world shows a want and you work out how to meet it.
 - **The interaction was already drawn.** The person, the pond, the smoke and the leaves were all
   segments that existed. Tapping them only needed a way to find what was under a finger and a quicker
   beat for the reaction.
@@ -93,17 +125,9 @@ About 1,930 lines. Reused: the WebGL helper from 02 (223 lines, 12%). New: the L
 
 ## Where I would take it next
 Done in round 6: more to tap, two secrets that combine a tap with the temperature, tilt, and tap
-areas sized for a finger. Still to do:
+areas sized for a finger. Done in round 7: the secrets are puzzles you work out. Still to do:
 1. **Remove the remaining overlaps** by laying the art out on a strict electrode plan.
 2. **A real phone**: check the tap areas and the tilt in the hand.
 3. **A clock mode**: let the thermostat keep the real time of day, so the world is dark at night.
-
-## Round 7: secrets you work out
-Sam said the secrets needed no thought: hold the ring on a number. He was right; the riddles only
-hid which number. I rebuilt them as small puzzles in the world. Each has something you can see that
-wants something (a sleeping hedgehog, a squinting sun, a frog waiting for a kiss), an action with
-the verbs the world already had (taps, and a tap just after another), and the right season. A near
-miss answers back: the hedgehog twitches and sleeps on in winter, the frog just hops. Testing each
-by real clicks, near miss first, found three faults: a quick turn through the showers counted as
-rain, a tap on the sun hit the swallows round it, and the bird on the roof took most taps on the
-house. A map of what a tap hits round the house showed the last one plainly.
+4. **Watch someone try the puzzles.** I know the answers, so I cannot tell which are too hard or
+   too easy. The clues may need tuning once Sam (or anyone) has played them.

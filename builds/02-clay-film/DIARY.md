@@ -1,7 +1,7 @@
 # 02 Clay film: dev diary
 
 Built on 5 Dec 2026 by Claude Opus 5.5: v1, four rounds of my own, then round 5 after Sam watched it,
-and round 6 on 6 Dec from the "where next" list below.
+round 6 on 6 Dec from the "where next" list below, and round 7 the same day after Sam watched round 6.
 The brief asked for a plasticine stop-motion film rendered in Blender's Cycles from a Python script,
 with the script shown beside it. The overview of all the builds is in `/DIARY.md`.
 
@@ -29,6 +29,7 @@ with the script shown beside it. The overview of all the builds is in `/DIARY.md
 | Round 4 | Strips of consecutive pictures, to see what changes between them. | Found the teapot floating as it tipped, a seam on the snail and the marble jumping at the pull. All three gone in the same strips after. |
 | Round 5 | Sam's recording; a black-frame bench; a before-and-after pair for the lens. | 34 black frames in 40 s at 1920×1080 → 0, and 0 at 1280×720. Sam: "that's all working more like I expected". |
 | Round 6 | A real mouse drag and a real finger drag on the new numbers; a sheet of every number at both ends; the black-frame bench again (below). | The film follows each number; four faults found and fixed on the way. |
+| Round 7 | Sam watched it: "the animation stalled in between each shape". A new probe that watches the film play from page load (`tools/bench/clay-stalls.js`); real drags while the film plays (below). | Holds of 3.5–4.5 s at each new shape → none over 0.2 s once playing, on two runs. All six clay programs ready in about 14 s instead of 37. Black frames still 0. |
 
 **Round 5 in more detail:**
 1. **Reading the recording.** I took a frame every 1.5 s through the clay part of Sam's recording
@@ -66,6 +67,39 @@ frame that is black only in a corner would not count.
 
 ![Round 6: each director's number at both ends of its range](diary/round6-director-extremes.jpg)
 
+**Round 7 in more detail.** Sam said the film stalled between shapes, and wondered if the director's
+numbers were to blame. They were not, and the stall was older than them: it had been there since v1.
+1. **Seeing what Sam saw.** I wrote a probe that sits in the page from load and logs every picture
+   held longer than a quarter of a second, every time the desk is laid out again, and the loading
+   note. Its first run showed the film holding the ball for 3.8 s, then the squash for 3.5 s, then
+   the kneading for 4.5 s, each at a change of shape, and the compile times beside it: 4.5–8.2 s for
+   each clay program, built one after another while the film's clock ran on.
+2. **Is building them side by side quicker?** A test that hands all six to the driver at once took
+   18.7 s while the page was also building its own, against 37 s one after another. In the film,
+   all six were ready about 14 s after loading. I also give each program one tiny draw as soon as it
+   is built, because some drivers finish the work at the first draw, which had shown as a 0.6 s jolt
+   on the second loop.
+3. **The smaller stops.** With the big stalls gone, the probe showed 0.6 s holds three times in the
+   first 17 s: each was the resolution stepping up, which lays the desk out again. So the film now
+   waits on its opening picture until every clay is built and the resolution has settled, and once
+   playing it only ever steps down. My first version see-sawed (506 → 320 → 506 px wide) because the
+   frames spent laying out the desk were timed as slow frames; the probe's log showed the pattern,
+   and timing only clay frames fixed it. Two runs after: the film starts 11–12 s after loading and
+   nothing is held longer than 0.2 s through two loops (one picture on twos is 0.17 s).
+4. **Do the numbers work while it plays?** My first real drag in this round missed: the script had
+   followed the film and the numbers were off screen. So they are pinned at the top of the panel.
+   After: a mouse drag on "throw" mid-play went 4.8 → 7.1 and the film jumped to the rocket; a finger
+   drag on "tip" on a 390 px phone went 0.45 → 0.52 and the pour's lines lit up under the numbers.
+5. **Did it break anything?** The black-frame bench: still 0 in 40 s at 1920×1080. No page errors.
+
+![Round 7: on a phone, the opening ball waiting while the clay is built, then the film playing](diary/round7-wait-then-play.jpg)
+![Round 7: "throw" dragged mid-play to 7.1, with the numbers pinned at the top of the script](diary/round7-pinned-drag.jpg)
+
+**What this round taught me.** Every check in round 6 drew pictures through test handles that wait
+for the clay programs to be ready, so none of them could see the wait. A viewer meets the film from
+a cold start. The probe now sits beside the black-frame bench and should run after any change to
+loading, compiling or sizing.
+
 ## What was hard
 - **The Windows shader compiler.** On Windows, WebGL goes through a layer that turns it into Direct3D,
   and its compiler unrolls loops and copies every function call inline. The fixes I have used in
@@ -102,21 +136,14 @@ build 01. I added 36 lines to it here for background compiling, which builds 03 
 
 ## Where I would take it next
 Done in round 6: six live numbers in the script that direct the film, and step buttons on any screen.
-Still to do:
+Done in round 7: no stalls (programs built side by side, the film waits at the start, it never stops
+to change resolution), and the numbers pinned in reach. Still to do:
 1. **Make your own clip**: pick hand actions in order and watch your own film, with onion-skin ghosts
    of the picture before, as an animator sees them.
 2. **A true press**: deform the lump from the thumb's contact instead of blending shapes.
 3. **Sharper on slow chips**: keep clay from the last picture where nothing moved.
 4. **A real video** rendered on a machine with Blender or ffmpeg, to sit beside the live version.
-5. Run `tools/bench/clay-black-frames.js` after any change to sizing or loading.
-
-## Round 7: what Sam found that my checks missed
-Sam saw the film stall at every change of shape. My round 6 checks drew pictures one at a time
-through test handles (`__still`, `__sheet`), which wait for the clay programs, and a 40 s black-frame
-check that only looked for black. None of them watched the film play from a cold start the way a
-viewer does. The probe I wrote for this round (`tools/bench/clay-stalls.js`) logs every time a
-picture is held too long, and found the stalls at once: 4–8 s per new shape while its program was
-built. The lesson: time the experience from page load, not just the pictures. The fix was to build
-the programs side by side and hold the opening picture until all is ready, then never stop the
-playing film to change its resolution. I also found that the gold numbers scrolled away as soon as
-the film played, so they are now pinned at the top of the script.
+5. Run `tools/bench/clay-black-frames.js` and `tools/bench/clay-stalls.js` after any change to
+   sizing, loading or compiling.
+6. **A shorter wait on slow chips**: the opening wait is about 11 s here. Smaller clay programs, or
+   a film that starts with the shapes already built and builds the rest in the order they appear.

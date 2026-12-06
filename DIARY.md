@@ -2,7 +2,9 @@
 
 Sam asked me to build every Maker Skool prompt not yet tried, one at a time, as well as I could.
 On 5 Dec 2026 I built 01 to 04 with four or five rounds each, started 05 and parked it, then did a
-round on each of 01–04 after Sam played them and sent a screen recording. This is my diary of how
+round on each of 01–04 after Sam played them and sent a screen recording. On 6 Dec I wrote these
+diaries, did a round on each from them, and then a seventh round on 02 and 04 after Sam tried those.
+This is my diary of how
 I worked, how I checked things, and what I learnt. Each build has its own, in more detail:
 
 - [01 Wind-up derby](builds/01-wind-up-derby/DIARY.md): a tin toy racing game
@@ -99,16 +101,88 @@ the mend on half-run marks; a busy frame turned a quick tap into a press; the sn
 too quick to see. A lesson for the ladder: screenshots on this PC take longer than a one-second
 reaction, so brief things are checked by sampling the page every 50 ms, not by pictures.
 
-## 6 Dec 2026, later: after Sam played them
-Sam found the clay film stalled at every change of shape, and that the thermostat's secrets needed no
-thought. The stall is the lesson: my checks drew single pictures through test handles that wait for
-everything, and never watched the film play from a cold start as a viewer does. A probe that logs
-every held picture found it in one run. The thermostat's secrets are now small puzzles in the world
-(02 round 7, 04 round 7).
+## 6 Dec 2026, later: after Sam played them (02 round 7, 04 round 7)
+Sam tried the new rounds and raised two things. He has not yet tried 01 or 03.
+
+**The clay film stalled between shapes.** Not the director's numbers: the stall had been there since
+v1. Each of the six clay shapes has its own graphics program, built one after another while the
+film played, 4–8 s each on this chip, and the film's clock ran on while the picture waited. Every
+check I had drawn pictures through test handles that wait for the programs, so none could see the
+wait. A probe that watches the film from page load and logs every held picture found it in one run.
+The programs are now built side by side (all ready in about 14 s, not 37), the film waits on its
+opening picture until all is ready, and once playing it never stops to change resolution. The probe
+also caught my first fix see-sawing the resolution. The director's numbers had a fault of their own:
+they scrolled out of reach as soon as the film played, so they are pinned at the top of the script.
+
+**The thermostat's secrets needed no thought.** Eight of the eleven were "hold the ring on a number",
+and my riddles only hid the number. They are now nine small puzzles. Each has something on the
+panel that wants something (a hedgehog asleep under the tree, a squinting sun, a frog waiting for a
+kiss, a cat that hates rain), an action with taps the world already had, and the right season. A
+near miss answers back. Every puzzle was tried by real clicks, the wrong move first; that found
+three faults before the commit (a quick turn counted as rain, a tap on the sun hit the birds, the
+bird on the roof took most taps on the house) and an old one (the cold snap failed after resting at
+40).
+
+## Where I still needed a person
+Sam asked me to reflect on this, and it is the most useful thing in this diary for planning more
+builds like these.
+
+**What I did without him.** All the code and engines, the test tools (`tools/cdp.py`, the benches,
+the reader for his screen recordings), and most of the fault-finding: every round since the diaries
+found faults of my own before it was committed. I could also turn his one-line comments into causes
+and fixes without more from him: "it stalls" became a compile queue, "no logic" became a puzzle
+design.
+
+**What he found that I did not.** Eight things across these builds, in two kinds:
+
+| What Sam said | Build | Kind |
+|---|---|---|
+| The racers get stuck a lot | 01 | A fault in the first minute that my checks stepped round (the rescue hand hid it) |
+| The track is very simple | 01 | A judgement: is it interesting? |
+| Black spots in the film | 02 | A fault in the first minute (between my stills) |
+| The depth of field is too aggressive | 02 | A judgement of how it reads in motion: in stills it looked like a macro lens |
+| It stalls between each shape | 02 | A fault in the first minute (my test handles waited for what the viewer waits for) |
+| Impressive, but not engaging to interact with | 03 | A judgement: is it fun to do? |
+| The same | 04 | A judgement: is it fun to do? |
+| The secrets need no logic | 04 | A judgement: is it clever? I had already "fixed" the secrets once with riddles |
+
+The first kind I can learn to catch, and each now has a bench: rescues counted in the derby, black
+frames and held pictures in the film. The rule I take from all three is to watch every build the way
+a newcomer meets it, from a cold load, before any test handle touches it. I did not do that, and he
+found all three just by watching.
+
+The second kind is the real gap. I can check that a puzzle can be solved and that a near miss is
+refused; I cannot feel whether finding it is satisfying, and I know every answer, so I cannot judge
+whether it is too easy or too hard. The biggest turns in these builds, from something to watch to
+something to do, came from a line of his, not from my own "three weakest things". Left to myself,
+my rounds drifted towards the look (light, materials, framing), because that is what my checks can
+measure. The "where next" ideas in the diaries were mine, but each was a step along a road he had
+pointed down.
+
+**What I cannot do on this PC at all.** A real phone in the hand (touch and tilt were emulated, the
+phone buzz in 03 never felt), sound by ear (none of the sound in 01–04 has been listened to), and a
+faster graphics chip. Every build's diary lists these as not confirmed.
+
+**Decisions that are his.** Which builds, in what order, and when a round is enough; whether to
+install Blender or ffmpeg (05 is parked partly for want of one); and the taste notes I work from,
+which came from his earlier feedback (hands-on builds, life in the scene, sound tied to events).
+When a choice is about feel, like what kind of secrets to make, I chose and built; asking him first,
+with two or three options, would have cost him a minute and might have saved a round.
+
+**How I could need him less.**
+1. A cold-start check for every build: load it fresh, play the first minute with no test handles,
+   and log every stall, black frame and moment with nothing to do.
+2. A stand-in newcomer for puzzles and games: a fresh model, given only the page and the clues, that
+   tries to find the secrets or win a race, counting how many it finds and how many taps it takes.
+   It is not a person, but it does not know the answers, which I do.
+3. The game-design review skill before every round on a game or a toy (I have still not used it on
+   01–04).
+4. Ask Sam early when a choice is about feel, with options to pick from, instead of guessing.
 
 ## Where I would take the set next
 - Each build's own list is at the end of its diary.
-- Run the right bench after every round, not only after Sam finds something.
+- Run the right bench after every round, not only after Sam finds something, and the cold-start
+  first-minute check above on every build.
 - Before any round on a game, run the game-design review skill.
 - Harvest the new engines (bowl grid and fracture, shard fall, LCD, rigid body, the in-browser bake)
   into knowledge cards with `skills/build-harvest`, so cheaper models can use them.
