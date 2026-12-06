@@ -25,7 +25,7 @@
   .build:hover, .build:focus-visible { border-color: var(--leaf); transform: translateY(-1px); outline: none; }
   /* The same tree in the four seasons, side by side. */
   .year { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; background: #fbfaf5; }
-  .year img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; }
+  .year img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; }
   .year.five { grid-template-columns: repeat(5, 1fr); }
   .year.two { grid-template-columns: repeat(2, 1fr); }
   .year.two img { aspect-ratio: 8 / 5; }
@@ -122,6 +122,25 @@
     <li><a href="builds/04-thermostat/demo/segments.html">Every segment</a></li>
     <li><a href="https://github.com/samthurrell-dot/Fable-test/blob/main/builds/04-thermostat/TECHNIQUES.md">Techniques</a></li>
     <li><a href="https://github.com/samthurrell-dot/Fable-test/blob/main/builds/04-thermostat/ROUNDS.md">Round by round</a></li>
+  </ul>
+
+  <a class="build" href="builds/07-automaton/" style="margin-top: 22px">
+    <div class="year two" aria-hidden="true">
+      <img src="builds/07-automaton/share/og.jpg" alt="" width="1200" height="630" loading="lazy">
+      <img src="builds/07-automaton/share/macro.jpg" alt="" width="900" height="900" loading="lazy">
+    </div>
+    <div>
+      <h3>The sea automaton</h3>
+      <p>A hand-cranked wooden automaton on a workbench. Five cams, a pin wheel and a ratchet, all solved from the crank, drive a boat rocking on sliding waves, a whale that rises slowly and dives off its snail cam, two gulls whose wings are worked by strings over pulleys, and a lighthouse lamp that only turns forwards. Turn the crank yourself, either way; fade the walls to see the works, or take it apart.</p>
+      <p class="state">First version and three improvement rounds done.</p>
+      <span class="open">Turn the crank</span>
+    </div>
+  </a>
+  <ul aria-label="See how it works">
+    <li><a href="builds/07-automaton/?view=works">See the works</a></li>
+    <li><a href="builds/07-automaton/demo/cams.html">Cams and followers</a></li>
+    <li><a href="https://github.com/samthurrell-dot/Fable-test/blob/main/builds/07-automaton/TECHNIQUES.md">Techniques</a></li>
+    <li><a href="https://github.com/samthurrell-dot/Fable-test/blob/main/builds/07-automaton/ROUNDS.md">Round by round</a></li>
   </ul>
 
   <a class="build" href="builds/13-tree-seasons/" style="margin-top: 22px">

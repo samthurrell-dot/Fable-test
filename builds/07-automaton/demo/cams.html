@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cams and followers – engine demo</title>
+<style>
+  body { margin: 0; font: 14px/1.4 "Helvetica Neue", Arial, sans-serif; background: #efe9df; color: #2b241c; }
+  main { max-width: 760px; margin: 0 auto; padding: 18px; }
+  h1 { font-size: 17px; font-weight: 600; margin: 0 0 4px; }
+  p { margin: 0 0 12px; color: #5d5042; }
+  canvas { width: 100%; max-width: 720px; aspect-ratio: 720 / 420; background: #faf6ef; border-radius: 8px; display: block; touch-action: none; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 12px 0; }
+  label { display: flex; gap: 6px; align-items: center; }
+  select, input { font: inherit; min-height: 34px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Cams and followers</h1>
+<p>The engine behind the sea automaton (<code>engine/cams.js</code>). Left: the cam turning, its follower riding on it. Right: the follower's lift over one turn. A flat foot rides the cam's outer hull, so on a snail it rolls over the step; a roller drops off it.</p>
+<div class="row">
+  <label>Cam <select id="kind"><option>eccentric</option><option selected>snail</option><option>heart</option><option>lobe</option></select></label>
+  <label>Follower <select id="foot"><option value="0">flat foot</option><option value="0.35" selected>roller</option></select></label>
+  <label>Speed <input id="speed" type="range" min="-2" max="2" step="0.05" value="0.8"></label>
+</div>
+<canvas id="c" width="720" height="420"></canvas>
+</main>
+<script type="module">
+import { camOutline, liftTable } from '../engine/cams.js';
+const c = document.getElementById('c'), g = c.getContext('2d');
+const ui = { kind: document.getElementById('kind'), foot: document.getElementById('foot'), speed: document.getElementById('speed') };
+let outline, lift, roller;
+function setup() {
+  outline = camOutline(ui.kind.value, ui.kind.value === 'snail' ? { r0: 1.6, r1: 3.6 } : {});
+  if (ui.kind.value === 'snail') outline = outline.map(([x, y]) => [-x, y]);   // as in the build: the turn climbs the spiral
+  roller = parseFloat(ui.foot.value);
+  lift = liftTable(outline, 1440, [0, 1], roller);
+}
+ui.kind.onchange = ui.foot.onchange = setup; setup();
+let theta = 0, last = performance.now();
+function frame(now) {
+  theta += parseFloat(ui.speed.value) * (now - last) / 1000; last = now;
+  g.clearRect(0, 0, 720, 420);
+  // the cam
+  const S = 30, cx = 170, cy = 250;
+  g.save(); g.translate(cx, cy); g.scale(1, -1);
+  g.beginPath();
+  outline.forEach(([x, y], i) => { const X = (Math.cos(theta) * x - Math.sin(theta) * y) * S, Y = (Math.sin(theta) * x + Math.cos(theta) * y) * S; i ? g.lineTo(X, Y) : g.moveTo(X, Y); });
+  g.closePath(); g.fillStyle = '#e2cfa8'; g.fill(); g.strokeStyle = '#8a6b43'; g.lineWidth = 1.5; g.stroke();
+  g.beginPath(); g.arc(0, 0, 5, 0, Math.PI * 2); g.fillStyle = '#b08a3e'; g.fill();
+  // the follower
+  const h = lift(theta) * S;
+  g.fillStyle = '#cdb88f';
+  if (roller) { g.beginPath(); g.arc(0, h, roller * S, 0, Math.PI * 2); g.fill(); g.fillRect(-5, h, 10, 80); }
+  else { g.fillRect(-32, h, 64, 8); g.fillRect(-5, h + 8, 10, 72); }
+  g.restore();
+  // the lift over a turn
+  const ox = 360, oy = 330, w = 330, hh = 180;
+  g.strokeStyle = '#cbbfae'; g.beginPath(); g.moveTo(ox, oy); g.lineTo(ox + w, oy); g.moveTo(ox, oy); g.lineTo(ox, oy - hh); g.stroke();
+  g.strokeStyle = '#3e6f8a'; g.lineWidth = 2; g.beginPath();
+  for (let i = 0; i <= 360; i++) { const a = (i / 360) * Math.PI * 2, y = oy - (lift(a) - 1) * 48; i ? g.lineTo(ox + (i / 360) * w, y) : g.moveTo(ox, y); }
+  g.stroke();
+  const u = ((theta / (Math.PI * 2)) % 1 + 1) % 1;
+  g.fillStyle = '#c0582f'; g.beginPath(); g.arc(ox + u * w, oy - (lift(theta) - 1) * 48, 5, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#5d5042'; g.font = '13px Helvetica, Arial'; g.fillText('lift over one turn', ox, oy + 22);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
