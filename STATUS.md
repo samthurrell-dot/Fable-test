@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 5 Dec 2026 (fixes to 01–04 after Sam's screen recording)
+Last updated: 6 Dec 2026 (dev diaries for 01–04, then a round on each from the diaries' "where next")
 
 ## Done
 - [x] Reviewed the 15 Maker Skool prompts and the video of results.
@@ -15,8 +15,9 @@ Last updated: 5 Dec 2026 (fixes to 01–04 after Sam's screen recording)
 
 - **02-clay-film** – v1 + four rounds done and working on `main` (5 Dec 2026, Opus 5.5). A 14 s plasticine stop-motion film ray marched live (no Blender or ffmpeg here), with the posing script beside it. What is open is at the bottom of its ROUNDS.md. New test tool `tools/cdp.py` (headless Edge on the real GPU, Python standard library only): use it for page screenshots on this PC. Warning: heavy test renders back to back reset this PC's GPU once and blocked WebGL in the app's browser pane until restart.
 - **03-kintsugi** – v1 + five rounds done and working on `main` (5 Dec 2026, Opus 5.5). A celadon tea bowl breaks by a real fracture from where you tap, the shards fall with rigid-body physics, the fall plays backwards and gold flows along the seams; a second break re-opens some old seams; after three mends the bowl goes to the bench. Raw WebGL2, studio light made in code (no HDRI download). Engines `engine/bowl.js` and `engine/shardsim.js` have slider demos in `demo/`. What is open is at the bottom of its ROUNDS.md.
-- **04-thermostat** – v1 + four rounds done and working on `main` (5 Dec 2026, Opus 5.5). A round wall thermostat with a 1980s LCD face: 259 segments, every degree changes something, spring going up and autumn going down, nine secrets, a power-on test, and the room's window light follows the season. Raw WebGL2; the LCD engine `engine/lcd.js` is reusable. Known flaw: some never-together segments share space. Details in its ROUNDS.md.
+- **04-thermostat** – v1 + four rounds done and working on `main` (5 Dec 2026, Opus 5.5). A round wall thermostat with a 1980s LCD face: 259 segments, every degree changes something, spring going up and autumn going down, eleven secrets (nine until round 6), a power-on test, and the room's window light follows the season. Raw WebGL2; the LCD engine `engine/lcd.js` is reusable. Known flaw: some never-together segments share space. Details in its ROUNDS.md.
 - **Fixes after Sam's screen recording (5 Dec 2026, Opus 5.5):** 01 round 5 (no more stuck toys at the books and butter dish, course taped out, a see-saw), 02 round 5 (no black pictures when the resolution changes, gentler lens blur), 03 round 6 (hold to strike, tap the pieces home, brush the gold on), 04 round 5 (tap the little world, flick the ring, riddles for the secrets). Sam has not yet tried these.
+- **Dev diaries and a round each from them (6 Dec 2026, Opus 5.5):** `DIARY.md` at the top and one per build (how each was built and checked, what was hard, reuse, where next). Then: 01 round 6 (a real trade-off for each toy, a gold "perfect wind" band, a time trial against your saved ghost), 02 round 6 (six gold numbers in the script that direct the film, step buttons), 03 round 7 (the brush lays fat or thin lacquer by stroke speed and pools when held, each hand mend is judged and its seams are as strong as it was careful, a buzz on phones), 04 round 6 (tap the snowman, skater, birds and ducks; two secrets that need a tap at the right temperature, so eleven now; tilt the phone; tap areas sized for a finger). Sam has not tried these.
 - **Build queue (Sam, 5 Dec 2026):** build every untried Maker Skool prompt in number order: 05, 06, 07, 08, 09, 10, 11, 12, 14 next (01, 02, 03, 04, 13, 15 done).
 - **05-studio (in progress, branch `wip/05-studio`):** room, Studio OS and live renderer work (`?flat=1`); the in-browser GPU light bake loses the WebGL context on this Intel GPU inside `trace()` in `src/shaders.js` (bisect switch `TP` added). Next: finish the bisect or bake on the CPU offline, save `bake/*.png`, then v1 and rounds.
 
@@ -41,10 +42,10 @@ Last updated: 5 Dec 2026 (fixes to 01–04 after Sam's screen recording)
 ## Build log
 | Build | Model + effort | State | Rounds done | Link |
 |---|---|---|---|---|
-| 01-wind-up-derby | Opus 5.5, default effort | Works; game | v1 + 5 | https://samthurrell-dot.github.io/Fable-test/builds/01-wind-up-derby/ |
-| 02-clay-film | Opus 5.5, default effort | Works; showcase film | v1 + 5 | https://samthurrell-dot.github.io/Fable-test/builds/02-clay-film/ |
-| 03-kintsugi | Opus 5.5, default effort | Works; showcase piece | v1 + 6 | https://samthurrell-dot.github.io/Fable-test/builds/03-kintsugi/ |
-| 04-thermostat | Opus 5.5, default effort | Works; showcase piece | v1 + 5 | https://samthurrell-dot.github.io/Fable-test/builds/04-thermostat/ |
+| 01-wind-up-derby | Opus 5.5, default effort | Works; game | v1 + 6 | https://samthurrell-dot.github.io/Fable-test/builds/01-wind-up-derby/ |
+| 02-clay-film | Opus 5.5, default effort | Works; showcase film | v1 + 6 | https://samthurrell-dot.github.io/Fable-test/builds/02-clay-film/ |
+| 03-kintsugi | Opus 5.5, default effort | Works; showcase piece | v1 + 7 | https://samthurrell-dot.github.io/Fable-test/builds/03-kintsugi/ |
+| 04-thermostat | Opus 5.5, default effort | Works; showcase piece | v1 + 6 | https://samthurrell-dot.github.io/Fable-test/builds/04-thermostat/ |
 | 13-tree-seasons | Fable 5.2, default effort | Works; showcase piece | v1 + 5 (4 asked) | https://samthurrell-dot.github.io/Fable-test/builds/13-tree-seasons/ |
 | 15-popup-book | Fable 5.2, default effort | Works; showcase piece | v1 + 5 (4 asked) | https://samthurrell-dot.github.io/Fable-test/builds/15-popup-book/ |
 | 16-bunker-billionaire | Fable 5.2 (v1, rounds 1-2), Opus 5.5 (rounds 3, 5-9), both (round 4) | Works; game prototype | v1 + 10 | https://samthurrell-dot.github.io/Fable-test/builds/16-bunker-billionaire/ |

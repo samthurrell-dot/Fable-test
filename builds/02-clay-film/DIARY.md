@@ -1,6 +1,7 @@
 # 02 Clay film: dev diary
 
-Built on 5 Dec 2026 by Claude Opus 5.5: v1, four rounds of my own, then round 5 after Sam watched it.
+Built on 5 Dec 2026 by Claude Opus 5.5: v1, four rounds of my own, then round 5 after Sam watched it,
+and round 6 on 6 Dec from the "where next" list below.
 The brief asked for a plasticine stop-motion film rendered in Blender's Cycles from a Python script,
 with the script shown beside it. The overview of all the builds is in `/DIARY.md`.
 
@@ -27,6 +28,7 @@ with the script shown beside it. The overview of all the builds is in `/DIARY.md
 | Round 3 | The whole page at 1280×720 and at 390 px on a phone, not just the film. | The script panel never lit up the current shot: the file had Windows line ends, so no marker matched. Fixed and seen to follow the film. |
 | Round 4 | Strips of consecutive pictures, to see what changes between them. | Found the teapot floating as it tipped, a seam on the snail and the marble jumping at the pull. All three gone in the same strips after. |
 | Round 5 | Sam's recording; a black-frame bench; a before-and-after pair for the lens. | 34 black frames in 40 s at 1920×1080 → 0, and 0 at 1280×720. Sam: "that's all working more like I expected". |
+| Round 6 | A real mouse drag and a real finger drag on the new numbers; a sheet of every number at both ends; the black-frame bench again (below). | The film follows each number; four faults found and fixed on the way. |
 
 **Round 5 in more detail:**
 1. **Reading the recording.** I took a frame every 1.5 s through the clay part of Sam's recording
@@ -47,6 +49,22 @@ with the script shown beside it. The overview of all the builds is in `/DIARY.md
 **What I could not confirm:** the film on a stronger graphics chip or a real phone, and the sound by
 ear (it is made in code; its levels have not been measured). The bench samples five points, so a
 frame that is black only in a corner would not count.
+
+**Round 6 in more detail.** The aim was to let the viewer direct: six gold numbers in the script
+(palm, shell turns, creep, tip, dive, throw) that the pose code really reads.
+1. **Does a drag change the film?** A real mouse drag on "throw" took it from 4.8 to 6.9; the film
+   jumped to picture 143 (the rocket in flight), paused and redrew higher. The first try showed the
+   script panel scrolling away under the pointer, so it now keeps still while you direct.
+2. **Is every value safe?** `tools/bench/clay-director-sheet.js` draws each number at both ends of
+   its range at its key moment. The first sheet had wrong tiles because the live loop drew between
+   the test's pictures; a test handle stops it. The clean sheet showed two limits too wide (the shell
+   swallowed the snail's head, the pot leaned into the cup), now narrowed.
+3. **Does it work by finger?** On a 390 px phone a finger drag first moved "palm" only 0.16 → 0.20 and
+   scrolled the page, because browsers ignore touch settings on inline text. As inline blocks the same
+   drag went 0.16 → 0.34. The new step buttons covered the clay, so they moved to the corner.
+4. **Did it break anything?** The black-frame bench: 0 in 40 s at 1920×1080.
+
+![Round 6: each director's number at both ends of its range](diary/round6-director-extremes.jpg)
 
 ## What was hard
 - **The Windows shader compiler.** On Windows, WebGL goes through a layer that turns it into Direct3D,
@@ -83,9 +101,10 @@ About 1,730 lines, the least reuse of the four: only the WebGL helper (187 lines
 build 01. I added 36 lines to it here for background compiling, which builds 03 and 04 then took.
 
 ## Where I would take it next
-1. **Let the viewer be the animator.** Make a few of the numbers in the script panel live (the squash,
-   the pour, the rocket's throw), or a "make your own" mode: pick hand actions in order and watch your
-   own clip, with onion-skin ghosts of the picture before, as an animator sees them.
+Done in round 6: six live numbers in the script that direct the film, and step buttons on any screen.
+Still to do:
+1. **Make your own clip**: pick hand actions in order and watch your own film, with onion-skin ghosts
+   of the picture before, as an animator sees them.
 2. **A true press**: deform the lump from the thumb's contact instead of blending shapes.
 3. **Sharper on slow chips**: keep clay from the last picture where nothing moved.
 4. **A real video** rendered on a machine with Blender or ffmpeg, to sit beside the live version.

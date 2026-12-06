@@ -85,6 +85,20 @@ so `main` stayed working.
 **Where next:** either finish that search, or bake on the CPU instead (slower but safe on any chip),
 save the bake as pictures in `bake/`, and then build v1 on top as with the others.
 
+## 6 Dec 2026: a round on each from these diaries
+Sam asked me to make the "where next" changes, test them and polish. Each build's diary has what was
+done and how it was checked: 01 round 6 (a reason to choose each toy, a perfect wind, a time trial
+against your ghost), 02 round 6 (gold numbers in the script that direct the film), 03 round 7
+(lacquer that answers the stroke, a judged mend that makes the bowl stronger, a buzz on phones), 04
+round 6 (more to tap, two tap secrets, tilt, finger-sized targets).
+
+This time I started each round with a bench or a player script, not stills, and it paid: every
+round found faults of my own before it was committed. The bird's description said the opposite of
+what the numbers showed; a slow brush stroke counted as holding still; running out of lacquer judged
+the mend on half-run marks; a busy frame turned a quick tap into a press; the snowman's reaction was
+too quick to see. A lesson for the ladder: screenshots on this PC take longer than a one-second
+reaction, so brief things are checked by sampling the page every 50 ms, not by pictures.
+
 ## Where I would take the set next
 - Each build's own list is at the end of its diary.
 - Run the right bench after every round, not only after Sam finds something.
