@@ -224,6 +224,11 @@ vec3 baseNormal(vec3 p) {
 // the wires: lead-ins (copper inside the pinch, nickel above), molybdenum hooks
 const int NWIRE = 8;
 vec3 WA[NWIRE], WB[NWIRE]; float WR[NWIRE]; int WM[NWIRE];
+// a soft box's diffuser is brightest in the middle and falls off towards its edges
+float boxFall(vec3 q, int i) {
+  float u = dot(q, uLu[i]) / dot(uLu[i], uLu[i]), v = dot(q, uLv[i]) / dot(uLv[i], uLv[i]);
+  return (0.3 + 0.7 * (1.0 - u * u) * (1.0 - v * v * v * v)) * 1.35;
+}
 void setupWires() {
 ${F.map((p, i) => '').join('')}
 ${filDecl}
@@ -369,11 +374,6 @@ float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx +
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y); }
 
-// a soft box's diffuser is brightest in the middle and falls off towards its edges
-float boxFall(vec3 q, int i) {
-  float u = dot(q, uLu[i]) / dot(uLu[i], uLu[i]), v = dot(q, uLv[i]) / dot(uLv[i], uLv[i]);
-  return (0.3 + 0.7 * (1.0 - u * u) * (1.0 - v * v * v * v)) * 1.35;
-}
 // radiance of the soft boxes straight along a ray (no shadow test: used for mirror reflections)
 vec3 boxesAlong(vec3 ro, vec3 rd) {
   vec3 L = vec3(0.0); float best = 1e9;
