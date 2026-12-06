@@ -146,7 +146,7 @@ def main():
                 img = p.call('Page.captureScreenshot', format='png')['data']
                 open(arg, 'wb').write(base64.b64decode(img)); print('saved', arg)
             elif kind == 'key':
-                code = {'Space': (' ', 32), 'KeyC': ('c', 67), 'ArrowRight': ('', 39), 'ArrowLeft': ('', 37), 'Escape': ('', 27), 'Enter': ('\r', 13)}.get(arg, (arg, 0))
+                code = {'Space': (' ', 32), 'KeyC': ('c', 67), 'ArrowRight': ('', 39), 'ArrowLeft': ('', 37), 'Escape': ('', 27), 'Enter': ('\r', 13), 'ArrowUp': ('', 38), 'ArrowDown': ('', 40), 'Home': ('', 36), 'End': ('', 35), 'PageUp': ('', 33), 'PageDown': ('', 34)}.get(arg, (arg, 0))
                 for t in ('keyDown', 'keyUp'):
                     p.call('Input.dispatchKeyEvent', type=t, code=arg, key=arg if len(arg) > 1 and arg != 'Space' else code[0], text=code[0] if t == 'keyDown' else '', windowsVirtualKeyCode=code[1])
             elif kind in ('click', 'tap'):

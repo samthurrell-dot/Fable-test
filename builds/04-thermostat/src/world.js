@@ -6,21 +6,22 @@ import { DIGIT_PARTS, FLAKES, CLUSTERS } from './art.js';
 
 export const TICK = 0.38;          // seconds per LCD step (the figures move on this clock)
 
-// Eight secrets at exact values (hold the dial there), two that need a tap at the right
-// temperature, and one for a fast turn from 40 to 0
+// Nine secrets, each a small puzzle in the little world: something you can see that wants
+// something, and a tap (or two, or a turn of the ring) that gives it. Each needs the right season
+// as well, and most answer a near miss in a way that points to the answer. `len` is how many
+// LCD ticks each plays for.
 export const SECRETS = [
-  { id: 'eight', at: 0, name: 'A figure of eight on the ice', clue: 'Where water freezes, a skater shows off.' },
-  { id: 'fish', at: 4, name: 'A fish under the ice at 4 °C', clue: 'Water is heaviest at this temperature. Look under the ice.' },
-  { id: 'hedgehog', at: 10, name: 'The hedgehog wakes up', clue: 'A round number for waking from a winter sleep.' },
-  { id: 'cat', at: 13, name: 'A black cat crosses at 13', clue: 'Unlucky for some.' },
-  { id: 'rainbow', at: 21, name: 'A rainbow at room temperature', clue: 'Room temperature, after the rain.' },
-  { id: 'balloon', at: 30, name: 'A balloon drifts over', clue: 'A hot day: thirty, and something rises.' },
-  { id: 'heart', at: 37, name: 'A heartbeat at body heat', clue: 'Body heat.' },
-  { id: 'shades', at: 40, name: 'The sun puts its shades on', clue: 'As hot as the dial goes.' },
-  { id: 'feed', at: null, tap: true, name: 'Feeding the ducks', clue: 'Someone on the pond is hungry. Who has the bread?' },
-  { id: 'crack', at: null, tap: true, name: 'A fish escapes through the ice', clue: 'Knock three times on the thickest ice.' },
-  { id: 'snap', at: null, name: 'Cold snap: 40 to 0 in two seconds', clue: 'From the hottest to freezing in under two seconds.' },
+  { id: 'hedgehog', len: 14, name: 'The hedgehog wakes up in spring', clue: 'Something is sleeping off the winter under the tree. Wake it in spring, not before.' },
+  { id: 'eight', len: 12, name: 'A figure of eight, for the applause', clue: 'The skater only shows off for applause.' },
+  { id: 'rainbow', len: 14, name: 'A rainbow: sun and rain at once', clue: 'When the sun and the rain are out together, the sun has something to show you.' },
+  { id: 'feed', len: 12, name: 'Feeding the ducks', clue: 'Someone on the pond is hungry. Who has the bread?' },
+  { id: 'cat', len: 8, name: 'The cat goes out after the rain', clue: 'Someone in the house hates getting wet. Let them out once the rain stops.' },
+  { id: 'heart', len: 10, name: 'The frog prince gets his kiss', clue: 'A prince is waiting on the pond for a kiss.' },
+  { id: 'shades', len: 14, name: 'The sun borrows some shades', clue: 'The sun is squinting in the heat. Someone down there could lend it something.' },
+  { id: 'crack', len: 12, name: 'A fish escapes through the ice', clue: 'Knock three times on the thickest ice.' },
+  { id: 'snap', name: 'Cold snap: 40 to 0 in two seconds', clue: 'Give the snowman a summer he will remember: hottest to freezing in under two seconds.' },
 ];
+export const secretLen = (id) => (SECRETS.find((s) => s.id === id) || {}).len || 12;
 
 const band = (d, a, b) => d >= a && d <= b;
 
@@ -29,7 +30,8 @@ const band = (d, a, b) => d >= a && d <= b;
 // Things in the scene the viewer can tap, and what each does for a moment. A poke is
 // { what, age } with age in half-ticks since the tap (the figures jump on a quicker beat).
 export const POKE_STEPS = 10;
-export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mode = {}, pokes = [] } = {}) {
+// hogAwake: the hedgehog has been woken this year (it sleeps again once it freezes)
+export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mode = {}, pokes = [], hogAwake = false } = {}) {
   const on = [];
   const add = (...n) => on.push(...n);
   // ---- the instrument
@@ -62,11 +64,12 @@ export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mo
   if (d >= 18) add('rays-a');
   if (d >= 24) add(d >= 34 && k % 2 ? 'rays-c' : 'rays-b');
   if (d >= 30 && d < 34) add('rays-c');
+  // in the worst heat the sun screws its eyes up against the glare
+  if (d >= 34 && k % 3 === 1 && secret !== 'shades') { const i = on.indexOf('sun-eyes'); if (i >= 0) on.splice(i, 1); }
   if (secret === 'shades') { const i = on.indexOf('sun-eyes'); if (i >= 0) on.splice(i, 1); add('sun-shades'); }
   if (band(d, 5, 9)) add('geese-' + (1 + (k % 2)));
   if (band(d, 18, 30)) add('swallow-' + (1 + (k % 3)));
   if (secret === 'rainbow') add('rainbow');
-  if (secret === 'balloon') { const p = Math.floor(secretK / 3) % 4; if (p < 3) add('balloon-' + (p + 1)); }
 
   // ---- house
   if (d <= 4) add('roof-snow');
@@ -98,16 +101,18 @@ export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mo
   // summer fruit sits in the middle of the leaves
   if (band(d, 22, 31)) for (let i = 1; i <= Math.min(4, d - 21); i++) add('apple-' + i);
   if (d >= 37) { for (const i of [3, 6]) { const j = on.indexOf('leaves-' + i); if (j >= 0) on.splice(j, 1); } }
-  if (secret === 'hedgehog') { const p = secretK % 12; add(p < 4 ? 'hedgehog' : p < 6 ? 'hedgehog-up' : p < 8 ? 'hedgehog-walk-1' : 'hedgehog-walk-2'); }
+  // the hedgehog sleeps under the tree, curled up, from the first cold until someone wakes it in
+  // spring; woken, it uncurls, has a look round and walks off
+  if (secret === 'hedgehog') { const p = secretK; if (p < 3) add('hedgehog'); else if (p < 5) add('hedgehog-up'); else if (p < 12) add(p % 2 ? 'hedgehog-walk-1' : 'hedgehog-walk-2'); }
+  else if (!hogAwake && d <= 14) add('hedgehog');
 
   // ---- pond
   if (d <= 4) add('ice');
   if (band(d, 3, 4)) add('ice-crack');
   if (d <= 2) {
-    if (secret === 'eight') { add('figure-eight', 'skater-' + (k % 2 ? 1 : 4)); }
+    if (secret === 'eight') { add('figure-eight', 'skater-' + (k % 2 ? 1 : 4)); if (k % 2) { const i = on.indexOf('snow-arms'); if (i >= 0) on.splice(i, 1); } }
     else add('skater-' + (1 + (k % 6 < 4 ? k % 6 : 6 - (k % 6))));
   }
-  if (secret === 'fish') add('fish-under-ice');
   // tapped secrets: the person throws bread and the duck comes to eat; three knocks break the ice
   const tapSecret = secret === 'feed' || secret === 'crack';
   if (band(d, 5, 35)) add('ripple-' + (1 + (k % 3)));
@@ -141,7 +146,9 @@ export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mo
   }
   if (d >= 35) add(k % 2 ? 'sweat-1' : 'sweat-2');
   if (d >= 36) { add('fan'); if (k % 2) add('fan-wave'); }
+  // the kiss: the person's heart beats, and the frog is gone (a prince now, off the panel)
   if (secret === 'heart') { const p = secretK % 4; if (p === 0) add('heart', 'heart-beat'); else if (p === 1) add('heart-small'); else if (p === 2) add('heart'); else add('heart-small'); }
+  if (secret === 'shades') { const i = on.indexOf('person-shades'); if (i >= 0) on.splice(i, 1); }
 
   // ---- flowers (each bed a degree behind the last)
   for (let i = 0; i < 3; i++) {
@@ -167,9 +174,10 @@ export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mo
   if (d >= 39) add('cactus-flower');
 
   // ---- the black cat walks across
-  if (secret === 'cat') { const p = secretK % 4; if (p < 3) add('cat-' + (p + 1)); }
+  if (secret === 'cat') { const p = Math.floor(secretK / 2); if (p < 3) add('cat-' + (p + 1)); }
 
   const drop = (name) => { let x; while ((x = on.indexOf(name)) >= 0) on.splice(x, 1); };
+  if (secret === 'heart') drop('frog');
   if (tapSecret) {
     const p = secretK;
     if (secret === 'feed') {
@@ -238,6 +246,13 @@ export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mo
       // the ducks upend, tails up, and ripples spread
       if (age % 2) { drop('duck-1'); drop('duck-2'); }
       if (age < 6) { drop('ripple-3'); if (age % 3 !== 2) add('ripple-3'); }
+    } else if (what === 'hedgehog') {
+      // too early: it twitches in its sleep and stays curled up
+      if (age === 1 || age === 3) drop('hedgehog');
+    } else if (what === 'frog') {
+      // a hop off the lily pad and back, with a splash
+      if (age >= 1 && age <= 4) drop('frog');
+      if (age >= 2 && age <= 4) { drop('ripple-1'); drop('ripple-2'); drop('ripple-3'); add('ripple-' + (age - 1)); }
     } else if (what === 'sky') {
       if (on.includes('sun-eyes') && (age === 1 || age === 3)) drop('sun-eyes');            // a wink
       if (on.includes('sun')) { drop('rays-a'); drop('rays-b'); drop('rays-c'); add(['rays-a', 'rays-b', 'rays-c'][age % 3]); }

@@ -97,3 +97,13 @@ areas sized for a finger. Still to do:
 1. **Remove the remaining overlaps** by laying the art out on a strict electrode plan.
 2. **A real phone**: check the tap areas and the tilt in the hand.
 3. **A clock mode**: let the thermostat keep the real time of day, so the world is dark at night.
+
+## Round 7: secrets you work out
+Sam said the secrets needed no thought: hold the ring on a number. He was right; the riddles only
+hid which number. I rebuilt them as small puzzles in the world. Each has something you can see that
+wants something (a sleeping hedgehog, a squinting sun, a frog waiting for a kiss), an action with
+the verbs the world already had (taps, and a tap just after another), and the right season. A near
+miss answers back: the hedgehog twitches and sleeps on in winter, the frog just hops. Testing each
+by real clicks, near miss first, found three faults: a quick turn through the showers counted as
+rain, a tap on the sun hit the swallows round it, and the bird on the roof took most taps on the
+house. A map of what a tap hits round the house showed the last one plainly.

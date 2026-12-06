@@ -11,7 +11,7 @@ the paint are made in code. See ROUNDS.md for what changed when.
 | `engine/lcd.js` | The LCD engine: segments drawn once as stamps, a target and a level per segment, the fade, the ghost layer, an overlap checker. Reusable for any segment display. |
 | `engine/glkit.js` | Compile programs, set uniforms by name (copied from build 03). |
 | `src/art.js` | Every segment as a few lines of drawing (`S(name, d => …)`), plus the printed mask round the panel. |
-| `src/world.js` | `segmentsOn(d, {trend, k, secret, secretK, mode})`: which segments are on. Pure, so stills and tests are exact. The secrets (eleven since round 6: eight at exact values, two that need a tap at the right temperature, and the cold snap). |
+| `src/world.js` | `segmentsOn(d, {trend, k, secret, secretK, mode})`: which segments are on. Pure, so stills and tests are exact. The secrets (nine since round 7, each a small puzzle: a thing on the panel that wants something, a tap or two taps in a row, and the right season; plus the cold snap). |
 | `src/shaders.js` | Scene (ray marched device, wall, shadow, glass, LCD), the paint bake, the finishing pass. |
 | `src/render.js` | Targets, textures, the draw. |
 | `src/sound.js` | Detent click, piezo chirp, short tunes, all made with WebAudio; muted until asked. |
@@ -43,8 +43,9 @@ the paint are made in code. See ROUNDS.md for what changed when.
   then falling leaves going down. The same degree looks different by the way you came.
 - **One slow clock** (`TICK` 0.38 s) moves everything: snow falls in two alternating sets, rain,
   smoke, the skater, geese, swallows, ripples, fish. LCD figures move in steps, never smoothly.
-- **Secrets** at exact values (hold for 0.7 s) and one for a fast turn from 40 to 0. Each is a
-  short animation on its own clock (`secretK`). Found ones are kept in localStorage.
+- **Secrets** are puzzles (round 7): `poke()` in main.js checks the thing tapped, the one tapped
+  just before (within 4 s), the season and the weather. Each is a short animation on its own clock
+  (`secretK`) for `len` ticks. Found ones are kept in localStorage (`thermostat-secrets-2`).
 - **Power-on test:** all segments on for 0.8 s at load, as every LCD of the time did; again for
   2.4 s when the ninth secret is found.
 

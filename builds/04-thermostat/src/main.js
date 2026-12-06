@@ -7,7 +7,7 @@
 //   ?secret=<id>   show a secret (for stills)
 import { createLCD } from '../engine/lcd.js';
 import { SEGMENTS, GAUGE, drawPrint } from './art.js';
-import { segmentsOn, SECRETS, TICK, POKE_STEPS } from './world.js';
+import { segmentsOn, SECRETS, TICK, POKE_STEPS, secretLen } from './world.js';
 import { createRenderer } from './render.js';
 import { DEVICE } from './shaders.js';
 import { createSound } from './sound.js';
@@ -23,7 +23,6 @@ const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, 
 const YEAR = 64;               // seconds for the idle dial to go round the year (0 -> 40 -> 0)
 const IDLE_WAIT = 6;           // seconds of no input before the year turns by itself again
 const SET_SHOW = 3;            // SET blinks this long after a turn
-const DWELL = 0.7;             // hold on a secret's value this long to see it
 const SNAP_TIME = 2.0;         // 40 -> 0 within this many seconds: the cold snap
 const DEG_PER_TURN = 40 / ((GAUGE.sweep * Math.PI) / 180);   // degrees C per radian of ring
 
@@ -57,14 +56,16 @@ const dial = {
   d: 12, trend: 1,                 // whole degrees shown, which way it last went
   user: false, lastInput: -1e9, setUntil: -1e9,
   phase: 0,                        // idle year phase (radians)
-  dwell: 0, secret: null, secretStart: 0, last40: -1e9, snapUntil: -1e9, coast: 0,
+  secret: null, secretStart: 0, last40: -1e9, snapUntil: -1e9, coast: 0,
+  hogAwake: false, rainAt: -1e9, rainFor: 0,   // the hedgehog woken this year; when it last rained properly, and how long this rain has lasted
 };
 const yearT = (ph) => 20 - 20 * Math.cos(ph);
 // start the year just into spring, rising
 dial.phase = Math.acos((20 - 9) / 20);
 dial.T = dial.target = yearT(dial.phase); dial.d = Math.round(dial.T);
 
-const found = new Set(JSON.parse(localStorage.getItem('thermostat-secrets') || '[]'));
+// (a new key: the secrets became puzzles in round 7, and the old finds were for other things)
+const found = new Set(JSON.parse(localStorage.getItem('thermostat-secrets-2') || '[]').filter((id) => SECRETS.some((s) => s.id === id)));
 
 // ---- camera
 const cam = { yaw: VIEWS[VIEW]?.yaw ?? -9, pitch: VIEWS[VIEW]?.pitch ?? 6, px: 0, py: 0, ppx: 0, ppy: 0, tx: 0, ty: 0 };
@@ -108,12 +109,16 @@ function project(c, p) {
 // [what a tap there pokes, its segments, padding (LCD units), only while one of them is on]
 const ZONES = {
   house: ['house', ['house-walls', 'house-roof', 'house-chimney', 'house-door'], 18],
+  door: ['house', ['house-door'], 0],   // (the door on its own: the bird on the roof and the person in front take the rest)
   tree: ['tree', ['tree-branches', 'tree-trunk'], 18],
   pond: ['pond', ['pond'], 18],
   person: ['person', ['person-head', 'person-body', 'person-legs'], 34],
   sky: ['sky', ['sun', 'cloud-rain', 'cloud-snow'], 18],
+  sun: ['sky', ['sun'], 14, true],   // (its own small area, so a tap on the sun beats the birds round it)
   snowman: ['snowman', ['snow-base', 'snow-middle', 'snow-head', 'snow-hat'], 16, true],
   skater: ['skater', ['skater-1', 'skater-2', 'skater-3', 'skater-4', 'figure-eight'], 10, true],
+  hedgehog: ['hedgehog', ['hedgehog'], 12, true],
+  frog: ['frog', ['frog'], 8, true],
   ducks: ['ducks', ['duck-1', 'duck-2'], 14, true],
   geese: ['flock', ['geese-1', 'geese-2'], 22, true],
   swallows: ['flock', ['swallow-1', 'swallow-2', 'swallow-3'], 22, true],
@@ -157,13 +162,31 @@ function sceneAt(sx, sy) {
 }
 const pokes = [];
 const knocks = [];
+let lastPoke = null;   // the tap before this one: some secrets take two in a row
+const isRaining = (d) => (d >= 8 && d <= 14) || (d >= 26 && d <= 28);   // showers, and the summer storm
 function tapSecret(id, now) {
   dial.secret = id; dial.secretStart = now;
+  if (id === 'hedgehog') dial.hogAwake = true;
   discover(SECRETS.find((s) => s.id === id));
   sound.chirp();
 }
 function poke(what) {
   const now = performance.now() / 1000;
+  const prev = lastPoke; lastPoke = { what, t: now };
+  const after = (w) => prev && prev.what === w && now - prev.t < 4;   // this tap came just after one on w
+  const raining = isRaining(dial.d), sunny = lit('sun');
+  // the snowman claps (waves its twig arms), then the skater shows off
+  if (what === 'skater' && after('snowman')) { tapSecret('eight', now); return; }
+  // the hedgehog wakes only in spring (the dial last went up, and it is warm enough for blossom)
+  if (what === 'hedgehog' && dial.trend > 0 && dial.d >= 10) { tapSecret('hedgehog', now); return; }
+  // sun and rain together: the sun shows a rainbow
+  if (what === 'sky' && sunny && raining) { tapSecret('rainbow', now); return; }
+  // the person (in sunglasses) then the squinting sun: the shades go up to the sun
+  if (what === 'sky' && sunny && dial.d >= 34 && after('person') && lit('person-shades')) { tapSecret('shades', now); return; }
+  // the person, then the frog: a kiss
+  if (what === 'frog' && after('person')) { tapSecret('heart', now); return; }
+  // the house just after the rain stopped: the cat goes out
+  if (what === 'house' && !raining && now - dial.rainAt < 25) { tapSecret('cat', now); return; }
   // the person with bread while the ducks are out: feeding the ducks
   if (what === 'person' && (lit('duck-1') || lit('duck-2'))) { tapSecret('feed', now); return; }
   // three knocks on the thickest ice (0 to 2 degrees) within three seconds break it
@@ -250,7 +273,7 @@ renderList();
 function discover(s) {
   if (found.has(s.id)) return;
   found.add(s.id);
-  localStorage.setItem('thermostat-secrets', JSON.stringify([...found]));
+  localStorage.setItem('thermostat-secrets-2', JSON.stringify([...found]));
   renderList();
   listBtn.classList.remove('flash'); void listBtn.offsetWidth; listBtn.classList.add('flash');
   sound.tune(found.size === SECRETS.length ? 'all' : s.id === 'snap' ? 'snap' : 'secret');
@@ -299,7 +322,6 @@ function stepDial(dt, now) {
     dial.trend = nd > dial.d ? 1 : -1;
     if (!idle) sound.click(Math.min(1, Math.abs(dial.vel) / 30));
     dial.d = nd;
-    dial.dwell = 0;
     if (dial.secret && dial.secret !== 'snap') dial.secret = null;
     if (dial.user && nd === 40) dial.last40 = now;
     if (dial.user && nd === 0 && now - dial.last40 < SNAP_TIME) {
@@ -309,13 +331,12 @@ function stepDial(dt, now) {
   }
   if (dial.secret === 'snap' && (now > dial.snapUntil || dial.d > 4)) dial.secret = null;
   // a tapped secret plays once through
-  if ((dial.secret === 'feed' || dial.secret === 'crack') && now - dial.secretStart > 12 * TICK) dial.secret = null;
-  // secrets at exact values: hold the ring there
-  if (dial.user && !idle && Math.abs(dial.T - dial.d) < 0.2 && dial.secret !== 'snap') {
-    dial.dwell += dt;
-    const s = SECRETS.find((x) => x.at === dial.d);
-    if (s && dial.dwell > DWELL && !dial.secret) { dial.secret = s.id; dial.secretStart = now; discover(s); }
-  }
+  if (dial.secret && dial.secret !== 'snap' && now - dial.secretStart > secretLen(dial.secret) * TICK) dial.secret = null;
+  // a turn straight through the showers is not rain: it has to rain for a couple of seconds
+  if (isRaining(dial.d)) { dial.rainFor += dt; if (dial.rainFor > 2) dial.rainAt = now; } else dial.rainFor = 0;
+  if (dial.d <= 4) dial.hogAwake = false;
+  // the cold snap is timed from leaving 40, however long the ring rested there first
+  if (dial.user && dial.d === 40) dial.last40 = now;     // the first frost: it curls up again for the winter
   return idle;
 }
 
@@ -358,7 +379,7 @@ function frame(ms) {
   else {
     for (let i = pokes.length - 1; i >= 0; i--) if (now - pokes[i].t0 > (POKE_STEPS * TICK) / 2) pokes.splice(i, 1);
     const pk = pokes.map((p) => ({ what: p.what, age: Math.floor((now - p.t0) / (TICK / 2)) }));
-    lcd.set(segmentsOn(dial.d, { trend: dial.trend, k, secret, secretK, mode: { auto: idle, set: now < dial.setUntil }, pokes: pk }));
+    lcd.set(segmentsOn(dial.d, { trend: dial.trend, k, secret, secretK, mode: { auto: idle, set: now < dial.setUntil }, pokes: pk, hogAwake: dial.hogAwake }));
   }
   if (FIXED_T !== null) lcd.settle();
   const lcdChanged = lcd.update(dt);
