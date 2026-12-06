@@ -2,7 +2,20 @@
 // Plays the film: picks the picture for the time, has the renderer draw it in slices, holds it,
 // shows the script with the part that makes this moment marked, and plays the clay's sounds.
 import { createRenderer } from './render.js';
-import { pose, picture, cues, FPS, LENGTH, PICTURES, SHOTS } from './film.js';
+import { pose, picture, cues, FPS, LENGTH, PICTURES, SHOTS, DIRECTOR } from './film.js';
+
+// the director's numbers: how far each may go, and the moment of the film that shows it best
+const DIRECT = {
+  palm: { min: 0, max: 0.4, step: 0.01, at: 0.97 },
+  turns: { min: 0.5, max: 1.4, step: 0.01, at: 3.3 },
+  creep: { min: 0, max: 2.5, step: 0.05, at: 4.35 },
+  tip: { min: 0.25, max: 0.58, step: 0.01, at: 7.2 },
+  dive: { min: 0.4, max: 1.5, step: 0.01, at: 10.15 },
+  throw: { min: 2.4, max: 7.5, step: 0.1, at: 11.85 },
+};
+for (const k in DIRECT) DIRECT[k].start = DIRECTOR[k];
+let redraw = false;   // a number changed: draw the picture on screen again
+let directing = false; // set while you work the numbers; the script stops following the film until it plays again
 import { createSound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -55,14 +68,21 @@ async function loadScript() {
   codeLines = src.split(/\r?\n/);   // (the file may have Windows line ends)
   const pre = $('code');
   pre.innerHTML = '';
-  let current = null;
+  let current = null, director = false;
   codeLines.forEach((line, i) => {
     const m = line.match(/\/\/ ── shot: (.+)$/);
     if (m) { current = m[1].trim(); shotLines[current] = []; }
     if (current && /^\];/.test(line)) current = null;
+    if (/^export const DIRECTOR/.test(line)) director = true;
+    else if (director && /^\};/.test(line)) director = false;
     const div = document.createElement('div');
     div.className = 'ln';
-    div.innerHTML = colour(line) || '&nbsp;';
+    const d = director && line.match(/^(\s+)(\w+): (-?[\d.]+),(.*)$/);
+    if (d && DIRECT[d[2]]) {
+      // a live number: drag it sideways (or use the arrow keys) and the film follows
+      div.innerHTML = `${d[1]}${d[2]}: <span class="n live" data-key="${d[2]}" tabindex="0" role="slider" aria-label="${d[2]}" aria-valuemin="${DIRECT[d[2]].min}" aria-valuemax="${DIRECT[d[2]].max}" aria-valuenow="${d[3]}">${d[3]}</span>,${colour(d[4])}`;
+      div.classList.add('direct');
+    } else div.innerHTML = colour(line) || '&nbsp;';
     if (current) { div.dataset.shot = current; shotLines[current].push(div); }
     pre.appendChild(div);
   });
@@ -86,20 +106,69 @@ function markShot(name, n) {
   if (markedShot && shotLines[markedShot]) shotLines[markedShot].forEach((d) => d.classList.remove('on'));
   markedShot = name;
   lines.forEach((d) => d.classList.add('on'));
-  if (!document.body.classList.contains('nocode')) {
+  // (not while you are directing: the number under your finger must stay on screen)
+  if (!document.body.classList.contains('nocode') && !directing) {
     const pane = $('codewrap');
     const top = lines[0].offsetTop - pane.clientHeight * 0.22;
     pane.scrollTo({ top, behavior: 'smooth' });
   }
 }
 
+// ---------------------------------------------------------------- the director's numbers
+function setNumber(key, value, el) {
+  const d = DIRECT[key];
+  const v = Math.max(d.min, Math.min(d.max, Math.round(value / d.step) * d.step));
+  const dec = String(d.step).split('.')[1]?.length || 0;
+  DIRECTOR[key] = +v.toFixed(dec);
+  el.textContent = v.toFixed(Math.max(dec, String(d.start).split('.')[1]?.length || 0));
+  el.setAttribute('aria-valuenow', el.textContent);
+  el.classList.toggle('changed', Math.abs(DIRECTOR[key] - d.start) > 1e-9);
+  redraw = true;
+}
+function showMoment(key) {
+  // jump to the moment that shows this number, and hold it there
+  directing = true;
+  paused = true; $('stage').classList.add('paused');
+  filmT = DIRECT[key].at;
+  redraw = true;
+}
+let dragNum = null;
+$('code').addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('.live'); if (!el) return;
+  e.preventDefault(); el.setPointerCapture(e.pointerId);
+  const key = el.dataset.key;
+  dragNum = { el, key, x: e.clientX, v: DIRECTOR[key] };
+  el.classList.add('dragging'); showMoment(key);
+});
+$('code').addEventListener('pointermove', (e) => {
+  if (!dragNum) return;
+  const d = DIRECT[dragNum.key];
+  setNumber(dragNum.key, dragNum.v + (e.clientX - dragNum.x) * (d.max - d.min) / 220, dragNum.el);
+});
+const endNum = () => { if (dragNum) { dragNum.el.classList.remove('dragging'); dragNum = null; } };
+$('code').addEventListener('pointerup', endNum); $('code').addEventListener('pointercancel', endNum);
+$('code').addEventListener('dblclick', (e) => { const el = e.target.closest('.live'); if (el) { setNumber(el.dataset.key, DIRECT[el.dataset.key].start, el); showMoment(el.dataset.key); } });
+$('code').addEventListener('keydown', (e) => {
+  const el = e.target.closest('.live'); if (!el) return;
+  const k = el.dataset.key, sgn = e.code === 'ArrowUp' || e.code === 'ArrowRight' ? 1 : e.code === 'ArrowDown' || e.code === 'ArrowLeft' ? -1 : 0;
+  if (!sgn) return;
+  e.preventDefault(); e.stopPropagation();
+  setNumber(k, DIRECTOR[k] + sgn * DIRECT[k].step * (e.shiftKey ? 10 : 1), el);
+  showMoment(k);
+});
+$('resetnums').addEventListener('click', () => { for (const el of document.querySelectorAll('.live')) setNumber(el.dataset.key, DIRECT[el.dataset.key].start, el); });
+
 // ---------------------------------------------------------------- input: Space pauses, C hides the code, the bar scrubs
-function togglePause() { paused = !paused; $('stage').classList.toggle('paused', paused); }
+function togglePause() { paused = !paused; $('stage').classList.toggle('paused', paused); if (!paused) { directing = false; markedShot = null; } }
+function step(by) { paused = true; $('stage').classList.add('paused'); filmT = ((picture(filmT) + by + PICTURES) % PICTURES) / FPS + 0.001; }
+$('prevpic').addEventListener('click', (e) => { e.stopPropagation(); step(-1); });
+$('nextpic').addEventListener('click', (e) => { e.stopPropagation(); step(1); });
 addEventListener('keydown', (e) => {
+  if (e.target.closest && e.target.closest('.live')) return;
   if (e.code === 'Space') { e.preventDefault(); togglePause(); }
   else if (e.code === 'KeyC') { document.body.classList.toggle('nocode'); setTimeout(layout, 0); }
-  else if (e.code === 'ArrowRight') { paused = true; $('stage').classList.add('paused'); filmT = ((picture(filmT) + 1) % PICTURES) / FPS + 0.001; }
-  else if (e.code === 'ArrowLeft') { paused = true; $('stage').classList.add('paused'); filmT = ((picture(filmT) - 1 + PICTURES) % PICTURES) / FPS + 0.001; }
+  else if (e.code === 'ArrowRight') step(1);
+  else if (e.code === 'ArrowLeft') step(-1);
 });
 for (const id of ['codebtn', 'showcode']) $(id).addEventListener('click', (e) => { e.stopPropagation(); document.body.classList.toggle('nocode'); setTimeout(layout, 0); });
 canvas.addEventListener('click', togglePause);
@@ -155,7 +224,7 @@ function loop(now) {
   if (!renderer.setReady) { renderer.present(canvas.width, canvas.height); return; }
   const want = picture(filmT);
   // a picture still waiting for its clay's program gives way to the one wanted now
-  if ((!renderer.busy || !renderer.jobReady) && (renderer.shown !== want || (renderer.stale && !renderer.busy))) renderer.startPicture(pose(want), want);
+  if ((!renderer.busy || !renderer.jobReady) && (renderer.shown !== want || redraw || (renderer.stale && !renderer.busy))) { renderer.startPicture(pose(want), want); redraw = false; }
   if (renderer.shown < 0) {
     if (renderer.failed) { showError(renderer.failed); return; }
     $('loading').hidden = false; $('loading').textContent = 'Mixing the clay…';
@@ -194,6 +263,8 @@ window.__still = (t) => {
   return pose(n);
 };
 window.__pose = pose;
+window.__director = DIRECTOR;
+window.__testHold = (v = true) => { testHold = v; };   // test handle: stop the live loop drawing
 // test handle: lay out the whole set now (a hidden page gets no animation frames)
 window.__set = () => { while (!renderer.setReady) { renderer.setStep(); renderer.finish(); } document.body.classList.add('ready'); return renderer.size; };
 window.__r = () => renderer;

@@ -51,6 +51,14 @@
   .ln.on { background: rgba(232, 180, 106, 0.11); color: rgba(250, 242, 228, 0.96); box-shadow: inset 2px 0 0 #e8b46a; }
   .k { color: #c99e6e; } .s { color: #a6c48c; } .n { color: #d8a0a0; } .c { color: rgba(220, 210, 190, 0.42); font-style: italic; }
   .ln.on .c { color: rgba(240, 225, 200, 0.75); }
+  .live { display: inline-block; text-indent: 0; color: #f0c46a; border-bottom: 1px dashed rgba(240, 196, 106, 0.7); cursor: ew-resize; touch-action: none; padding: 0 4px; border-radius: 2px; }
+  .live:hover, .live:focus-visible, .live.dragging { background: rgba(240, 196, 106, 0.22); outline: none; }
+  .live.changed { color: #ffe08a; font-weight: bold; }
+  .ln.direct { color: rgba(244, 236, 222, 0.85); }
+  #resetnums { font: 12px Georgia, serif; color: var(--soft); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; margin-left: 4px; cursor: pointer; }
+  #stepper { position: absolute; right: 14px; bottom: 40px; display: none; gap: 10px; }
+  .paused #stepper { display: flex; }
+  #stepper button { width: 48px; height: 48px; border-radius: 50%; font-size: 24px; line-height: 1; color: var(--ink); background: rgba(20, 17, 14, 0.55); border: 1px solid rgba(255, 255, 255, 0.25); cursor: pointer; }
   #loading { position: absolute; left: 0; right: 0; top: 46%; text-align: center; font-style: italic; color: var(--soft); }
   #stats { position: absolute; left: 12px; top: 12px; font: 12px ui-monospace, Consolas, monospace; color: #fff; text-shadow: 0 1px 4px #000; }
   #error { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: var(--bg); }
@@ -71,6 +79,7 @@
   <div id="scrub"><div id="track" role="slider" aria-label="Scrub through the film"><div id="playhead"></div></div></div>
   <button id="sound" type="button" aria-pressed="false">Enable sound</button>
   <button id="showcode" type="button">Show the script</button>
+  <div id="stepper"><button id="prevpic" type="button" aria-label="Previous picture">&#8249;</button><button id="nextpic" type="button" aria-label="Next picture">&#8250;</button></div>
   <div id="loading" role="status">Setting out the desk…</div>
   <div id="stats" hidden></div>
 </main>
@@ -78,7 +87,7 @@
   <header>
     <h1>Clay, and the script that makes it</h1>
     <button id="codebtn" type="button">Hide code (C)</button>
-    <p>Each picture is made by <code>pose()</code> below. The lit part is making what you see now. Space pauses.</p>
+    <p>Each picture is made by <code>pose()</code> below. The lit part is making what you see now. Space pauses. <b>Drag a gold number</b> to direct the film yourself; double-click one to put it back. <button id="resetnums" type="button">Put them all back</button></p>
     <span id="now"></span>
   </header>
   <div id="codewrap"><pre id="code"></pre></div>

@@ -80,6 +80,18 @@ Sam: "there can be black spots and the depth of field is really aggressive so it
 1. **Black pictures.** The film picks its resolution to suit the machine, and each change of size laid the desk out again from nothing. Until that finished, the screen was blank, and a picture finished in that gap had no desk behind the clay (black). A test that reads the screen every frame for 40 s of live play counted 34 black frames at 1920×1080. Now the last finished picture stays on screen while the desk is laid out again, no new picture starts until the desk is ready, and a picture half drawn at the old size is dropped. The same test now counts 0 black frames at 1920×1080 and at 1280×720.
 2. **The lens blur.** The aperture was so wide (2.4) that even the far side of the clay went soft, and the tools in front were smears. It is now 1.0: all of the clay is sharp, the tools in front read as tools, and the wall and spare clay behind still fall away softly. A before-and-after pair at the pour and the rocket is how it was judged.
 
+## Round 6 (6 Dec 2026, from the dev diary's "where next")
+The diary said this was the build where the viewer does least. Now you can direct it.
+1. **The director's numbers.** Six numbers at the top of the script shape the film: how hard the palm comes down on the first ball, the turns of the snail's shell, how far it creeps, how far the pot tips, how steeply the whale dives and how high the rocket is thrown. They are gold in the script panel. Drag one sideways (or focus it and use the arrow keys) and the film jumps to the moment that shows it, holds there, and redraws as you drag. The pose functions really read these numbers, so the code beside the film is still exactly the code making it. Double-click a number to put it back, or "Put them all back".
+2. **Step a picture at a time on any screen.** When the film is paused, two buttons in the corner step back and forward a picture (the arrow keys did this before, but there was nothing to touch on a phone).
+3. **The script keeps still while you direct.** It used to scroll to the lit shot whenever the film moved on, which pulled the number you were dragging out from under your pointer. While you work the numbers it stays put, until the film plays again.
+
+How it was checked:
+- A real mouse drag on "throw" in headless Edge: it went 4.8 → 6.9, the film jumped to picture 143 (the rocket in flight) and paused, and the held picture was redrawn with the rocket thrown higher (`diary/round6-throw-drag.jpg`, before above, after below). The first try showed the script scrolling away under the pointer (item 3).
+- `tools/bench/clay-director-sheet.js` draws every number at both ends of its range at its key moment on one sheet. The first sheet had three wrong tiles, because the live loop drew its own pictures between the test's; a test handle (`__testHold`) now stops it. On the clean sheet everything rendered, but at the top of its range the snail's shell (1.6 turns) swallowed its head and the pot (0.62) leaned into the cup, so those limits are now 1.4 and 0.58 (`diary/round6-director-extremes.jpg`).
+- A finger drag on a 390×844 phone screen first moved "palm" only 0.16 → 0.20 and scrolled the panel: touch-action is ignored on inline text, so the browser took the touch as a scroll. With the numbers as inline blocks the same drag went 0.16 → 0.34 and the squashed ball redrew. The step buttons covered the clay on the phone, so they moved to the corner.
+- `tools/bench/clay-black-frames.js` after the changes: 0 black frames in 40 s at 1920×1080.
+
 ## Still open
 - On this PC's Intel UHD 615 the film plays at about half resolution and is soft; paused pictures
   refine to sharp. Not seen on a stronger GPU or a real phone.

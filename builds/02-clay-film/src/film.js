@@ -14,6 +14,16 @@ export const R = 1.35;                       // the ball we start and end with
 // teapot measures, in units of the body radius (the shader uses the same numbers)
 export const TEAPOT = { pivot: 0.8, tip: [1.95, 1.85], lid: 1.82, cupH: 0.8 };
 
+// ── the director's numbers: drag any gold number here and the film follows
+export const DIRECTOR = {
+  palm: 0.16,       // how hard the palm comes down on the first ball
+  turns: 1.15,      // turns of the snail's shell
+  creep: 0.75,      // how far the snail creeps, in cm
+  tip: 0.45,        // how far the pot tips to pour, in radians
+  dive: 1.05,       // how steeply the whale dives, nose first
+  throw: 4.8,       // how high the rocket is thrown, in cm
+};
+
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const ease = (x) => x * x * (3 - 2 * x);                    // slow out, slow in
 const easeIn = (x) => x * x;                                // a push that speeds up
@@ -24,7 +34,8 @@ const mixv = (a, b, k) => a.map((v, i) => mix(v, b[i], k));
 const wobble = (n, amp) => amp * Math.sin(n * 12.9898 + 4.1) * Math.sin(n * 3.7);   // hand jitter per picture
 
 // where things are on the mat
-const SNAIL_X0 = -6.0, COIL_L = 9.0, COIL_W = 0.6, COIL_S = 1.0, COIL_RIN = 0.12, WIND = 2.3 * Math.PI;
+const SNAIL_X0 = -6.0, COIL_L = 9.0, COIL_W = 0.6, COIL_S = 1.0, COIL_RIN = 0.12;
+const wound = () => DIRECTOR.turns * 2 * Math.PI;         // the shell's winding, in radians
 const POT = [-1.7, -0.3], POT_R = 1.18, CUP_R = 0.78;
 const LAUNCH = [1.9, 0.2];
 
@@ -44,7 +55,7 @@ const lump = (x, z, r, flat = 0) => ({ c: [x, r * (1 - flat), z], r: [r * (1 + f
 export const SHOTS = [
   // ── shot: ball
   { name: 'ball', from: 0.0, to: 1.0, cue: [[0.7, 'squash']], pose(t, n) {
-    const press = ease(span(t, 0.7, 1.0)) * 0.16;           // a palm comes down on it
+    const press = ease(span(t, 0.7, 1.0)) * DIRECTOR.palm;  // a palm comes down on it
     const l = lump(0, 0, R, press);
     return { shape: 'ball', c: l.c, r: l.r, yaw: 0.3, roll: 0, seed: n > 8 ? n : 1 };
   } },
@@ -56,10 +67,10 @@ export const SHOTS = [
   } },
   // ── shot: snail
   { name: 'snail', from: 1.8, to: 4.4, cue: [[1.85, 'roll'], [2.65, 'pinch'], [2.85, 'pinch']], pose(t, n) {
-    const wind = WIND * ease(span(t, 1.8, 2.6));             // the tail end winds up into a shell
+    const wind = wound() * ease(span(t, 1.8, 2.6));          // the tail end winds up into a shell
     const lift = ease(span(t, 2.6, 2.95));                  // the head is bent up
     const stalks = ease(span(t, 2.75, 3.05));               // two horns pinched out of the head
-    const crawl = span(t, 3.05, 4.4) * 0.75;                // then it creeps, a nudge a picture
+    const crawl = span(t, 3.05, 4.4) * DIRECTOR.creep;      // then it creeps, a nudge a picture
     return { shape: 'coil', x0: SNAIL_X0 + crawl, z0: 0, yaw: 0, w: COIL_W, s: COIL_S, rIn: COIL_RIN, wind, length: COIL_L,
       lift, stalks, wiggle: t > 3.05 ? Math.sin(n * 1.7) * 0.25 : 0, roll: 4, smoosh: 0, seed: t > 3.0 && n % 4 ? 30 : n };
   } },
@@ -67,7 +78,7 @@ export const SHOTS = [
   { name: 'squash', from: 4.4, to: 4.9, cue: [[4.45, 'squash']], pose(t, n) {
     const k = ease(span(t, 4.4, 4.9));                     // pressed back into a lump
     const l = lump(0.1, 0, R, 0.22);
-    return { shape: 'coil', x0: SNAIL_X0 + 0.75, z0: 0, yaw: 0, w: COIL_W, s: COIL_S, rIn: COIL_RIN, wind: WIND, length: COIL_L,
+    return { shape: 'coil', x0: SNAIL_X0 + DIRECTOR.creep, z0: 0, yaw: 0, w: COIL_W, s: COIL_S, rIn: COIL_RIN, wind: wound(), length: COIL_L,
       lift: 1 - k, stalks: 1 - k, wiggle: 0, roll: 4, smoosh: k, lump: l, seed: n };
   } },
   // ── shot: pull apart
@@ -85,7 +96,7 @@ export const SHOTS = [
   } },
   // ── shot: pour
   { name: 'pour', from: 6.5, to: 8.0, cue: [[6.6, 'creak'], [6.95, 'pour'], [7.55, 'creak']], pose(t, n) {
-    const tilt = TILT * (ease(span(t, 6.5, 6.9)) - ease(span(t, 7.5, 7.9)));
+    const tilt = DIRECTOR.tip * (ease(span(t, 6.5, 6.9)) - ease(span(t, 7.5, 7.9)));
     const pour = ease(span(t, 6.85, 7.15)) * (1 - ease(span(t, 7.45, 7.75)));
     const tip = spoutTip(POT, POT_R * 0.95, tilt);
     return { shape: 'tea', a: POT, yaw: 0, grow: 1, b: CUP, cupGrow: 1, tilt, pour, bodyR: POT_R, cupR: CUP_R, tip, seed: n % 3 ? 61 : n };
@@ -105,7 +116,7 @@ export const SHOTS = [
     const dive = easeIn(span(t, 9.85, 10.4));             // nose down into the mat, tail last
     const x = POT[0] + 0.3 + swim * 1.6 + dive * 2.4;
     const y = mix(R * 0.9, 1.05, grow) + Math.sin(swim * Math.PI) * 0.35 - dive * 6.0;
-    return { shape: 'whale', c: [x, y, POT[1] * (1 - grow) + 0.25 * grow], yaw: 0, pitch: Math.sin(swim * Math.PI) * 0.18 - dive * 1.05,
+    return { shape: 'whale', c: [x, y, POT[1] * (1 - grow) + 0.25 * grow], yaw: 0, pitch: Math.sin(swim * Math.PI) * 0.18 - dive * DIRECTOR.dive,
       grow, flap: Math.sin(swim * Math.PI * 2) * 0.35 + dive * 0.55, length: 6.0, R: 1.05, lumpR: R * 0.95, seed: n };
   } },
   // ── shot: rocket
@@ -115,7 +126,7 @@ export const SHOTS = [
     const puff = ease(span(t, 11.4, 11.6)) * (1 - ease(span(t, 12.3, 12.6)));
     // a throw up and over, then turned upright by hand to land on its fins
     const u = fly < 0.6 ? easeOut(fly / 0.6) * 0.6 : 0.6 + ease((fly - 0.6) / 0.4) * 0.4;
-    const p0 = [LAUNCH[0], 0, LAUNCH[1]], p1 = [1.0, 4.8, 0.1], p2 = [0, 0, 0];
+    const p0 = [LAUNCH[0], 0, LAUNCH[1]], p1 = [1.0, DIRECTOR.throw, 0.1], p2 = [0, 0, 0];
     const b = (i) => (1 - u) * (1 - u) * p0[i] + 2 * (1 - u) * u * p1[i] + u * u * p2[i];
     const dx = 2 * (1 - u) * (p1[0] - p0[0]) + 2 * u * (p2[0] - p1[0]), dy = 2 * (1 - u) * (p1[1] - p0[1]) + 2 * u * (p2[1] - p1[1]);
     const lean = Math.atan2(-dx, Math.abs(dy) + 2) * (1 - ease(span(fly, 0.55, 0.85)));
