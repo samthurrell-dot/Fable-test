@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filament colour and glass – engine demo</title>
+<style>
+  body { margin: 0; font: 14px/1.45 "Helvetica Neue", Arial, sans-serif; background: #111; color: #ddd6cb; }
+  main { max-width: 760px; margin: 0 auto; padding: 18px; }
+  h1 { font-size: 17px; font-weight: 600; margin: 0 0 4px; }
+  h2 { font-size: 14px; font-weight: 600; margin: 22px 0 4px; }
+  p { margin: 0 0 10px; color: #9d968b; }
+  canvas { width: 100%; display: block; border-radius: 8px; background: #050505; touch-action: none; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 10px 0; }
+  input { accent-color: #d9954a; width: 260px; max-width: 70vw; min-height: 30px; }
+  output { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+<h1>Filament colour and glass</h1>
+<p>Two small engines behind the glass lightbulb (<code>src/spectrum.js</code> and the glass in <code>src/scene.js</code>).</p>
+
+<h2>A filament warming up</h2>
+<p>The colour of a hot body at each temperature, from Planck's law through the eye's colour curves, white-balanced so a flat spectrum is white. The bulb gathers the filament's light once at 2700 K; the page then tints it to any temperature at once, so the switch never resets the picture.</p>
+<div class="row"><label>Temperature <input id="k" type="range" min="700" max="3200" step="10" value="1600"></label> <output id="ko"></output></div>
+<canvas id="glow" width="720" height="200"></canvas>
+
+<h2>Glass bends blue more than red</h2>
+<p>Soda-lime glass, refractive index against wavelength (a Cauchy fit: n = 1.5046 + 4200 / λ²). In thick glass (the stem, the pinch, the bead) each light path picks one wavelength, so white light splits into colour; in the thin globe the split is too small to see.</p>
+<canvas id="ior" width="720" height="260"></canvas>
+</main>
+<script type="module">
+import { filamentTint } from '../src/spectrum.js';
+const k = document.getElementById('k'), ko = document.getElementById('ko');
+const g = document.getElementById('glow').getContext('2d');
+const tone = (x) => Math.round(255 * Math.pow(1 - Math.exp(-x * 1.6), 1 / 2.2));
+function drawGlow() {
+  const K = +k.value; ko.textContent = K + ' K';
+  g.fillStyle = '#050505'; g.fillRect(0, 0, 720, 200);
+  // the strip of temperatures, with a marker
+  for (let x = 0; x < 720; x++) {
+    const T = 700 + (2500 * x) / 719, c = filamentTint(T, 2700);
+    g.fillStyle = `rgb(${c.map(tone).join(',')})`; g.fillRect(x, 150, 1, 30);
+  }
+  const mx = ((K - 700) / 2500) * 719;
+  g.fillStyle = '#ddd6cb'; g.fillRect(mx - 1, 142, 2, 46);
+  // a coil glowing at K
+  const c = filamentTint(K, 2700), col = c.map(tone).join(',');
+  const grad = g.createRadialGradient(360, 70, 4, 360, 70, 120);
+  grad.addColorStop(0, `rgba(${col},0.55)`); grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 720, 140);
+  g.strokeStyle = `rgb(${col})`; g.lineWidth = 3; g.beginPath();
+  for (let i = 0; i <= 400; i++) { const u = i / 400, x = 250 + 220 * u, y = 70 - 16 * (1 - (2 * u - 1) ** 2) + 4 * Math.sin(u * 90); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+  g.stroke();
+}
+k.oninput = drawGlow; drawGlow();
+
+// refractive index over the visible range, each wavelength drawn in its own colour
+const h = document.getElementById('ior').getContext('2d');
+const n = (l) => 1.5046 + 4200 / (l * l);
+const hue = (l) => l < 440 ? 270 - (l - 380) * 0.5 : l < 490 ? 240 - (l - 440) * 1.2 : l < 580 ? 180 - (l - 490) * 1.33 : Math.max(0, 60 - (l - 580) * 0.43);
+const X = (l) => 50 + ((l - 380) / 340) * 640, Y = (v) => 220 - ((v - 1.51) / 0.03) * 190;
+h.fillStyle = '#9d968b'; h.font = '12px Helvetica, Arial';
+for (let v = 1.51; v <= 1.5401; v += 0.005) { h.fillText(v.toFixed(3), 2, Y(v) + 4); h.fillStyle = '#222'; h.fillRect(50, Y(v), 640, 1); h.fillStyle = '#9d968b'; }
+for (let l = 400; l <= 700; l += 50) h.fillText(l + ' nm', X(l) - 18, 248);
+for (let l = 380; l < 720; l += 2) {
+  h.strokeStyle = `hsl(${hue(l)},80%,58%)`; h.lineWidth = 3; h.beginPath(); h.moveTo(X(l), Y(n(l))); h.lineTo(X(l + 2), Y(n(l + 2))); h.stroke();
+}
+</script>
+</body>
+</html>

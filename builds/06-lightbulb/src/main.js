@@ -15,6 +15,11 @@ import { createSound } from './sound.js';
 const q = new URLSearchParams(location.search);
 const FIXED_T = q.has('t') ? parseFloat(q.get('t')) : null;
 const SPP_CAP = q.has('spp') ? parseInt(q.get('spp'), 10) : 4096;
+const MARKS = { script: Math.round(performance.now()) };
+const DBG = q.has('dbg') ? (window.__dbg = []) : null;
+// gl.finish() does not wait here; reading one pixel back does
+const syncPx = new Uint8Array(4);
+function syncGL() { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, syncPx); }
 const PHONE = Math.min(screen.width, screen.height) < 600 && matchMedia('(pointer: coarse)').matches;
 
 const SWITCH_AT = 1.6;      // the attract loop turns the bulb on this long after load
@@ -112,6 +117,13 @@ function sizes(movingNow) {
   return { cw, ch, w: Math.max(64, Math.round(cw * s)), h: Math.max(64, Math.round(ch * s)) };
 }
 
+// tall screens: widen the lens so the whole bulb fits across (the still behind the page follows)
+function lensK() { return Math.max(1, 0.8 * innerHeight / innerWidth); }
+const poster = document.getElementById('poster');
+function fitPoster() { const k = lensK(); poster.style.setProperty('--k', k.toFixed(3)); poster.classList.toggle('tall', k > 1); }
+addEventListener('resize', fitPoster); fitPoster();
+if (view0 !== 'hero' || FIXED_T !== null || q.has('spp')) { document.body.classList.add('noposter'); poster.hidden = true; }
+
 function cameraBasis() {
   const ce = Math.cos(cam.el), eye = [cam.at[0] + Math.sin(cam.az) * ce * cam.d, cam.at[1] + Math.sin(cam.el) * cam.d, cam.at[2] + Math.cos(cam.az) * ce * cam.d];
   const fwd = norm(sub(cam.at, eye)), right = norm(cross(fwd, [0, 1, 0])), up = cross(right, fwd);
@@ -151,9 +163,11 @@ function loop() {
   const t = now - t0;
   updateSwitch(t, dt);
   // inertia after a drag
+  // a little inertia after a drag, the same at any frame rate (about three times the last move)
   if (!drag && (Math.abs(cam.vaz) > 1e-4 || Math.abs(cam.vel) > 1e-4)) {
-    cam.az += cam.vaz; cam.el = Math.min(1.2, Math.max(0.01, cam.el + cam.vel));
-    cam.vaz *= 0.86; cam.vel *= 0.86; markMoved();
+    const k = dt * 60;
+    cam.az += cam.vaz * k; cam.el = Math.min(1.2, Math.max(0.01, cam.el + cam.vel * k));
+    const d = Math.exp(-dt * 20); cam.vaz *= d; cam.vel *= d; markMoved();
   }
   const movingNow = FIXED_T === null && now - lastMoveAt < 0.12;
   const sz = sizes(movingNow);
@@ -161,24 +175,32 @@ function loop() {
   if (shape !== lastShape) { acc.resize(sz.w, sz.h); post.resize(sz.w, sz.h); lastShape = shape; }
   if (!movingNow && moving) { moving = 0; acc.reset(); }
   const b = cameraBasis();
+  const tA0 = performance.now();
   if (acc.count < SPP_CAP || movingNow) {
     const tA = performance.now();
     acc.step(prog, {
       uZero: 0, uFrame: frame++, uEye: b.eye, uFwd: b.fwd, uRight: b.right, uUp: b.up,
-      uTanHalf: Math.tan((cam.fov * Math.PI) / 360), uAperture: cam.ap, uFocus: Math.hypot(...sub(cam.at, b.eye)),
+      uTanHalf: Math.tan((cam.fov * Math.PI) / 360) * lensK(), uAperture: cam.ap, uFocus: Math.hypot(...sub(cam.at, b.eye)),
       uLc: LIGHTS.flatMap((l) => l.c), uLu: LIGHTS.flatMap((l) => l.u), uLv: LIGHTS.flatMap((l) => l.v), uLe: LIGHTS.flatMap((l) => l.le),
       uLpick: LPICK, uFilE: FIL_E, uWB: WB, uMaxBounce: movingNow ? 6 : 12,
     }, movingNow);
+    if (frame === 1) { gl.finish(); window.__k.firstDrawMs = performance.now() - tA; MARKS.firstDraw = Math.round(performance.now()); }
+    if (acc.count === 8 && !MARKS.spp8) MARKS.spp8 = Math.round(performance.now());
+    // the live picture takes over from the still once it has a few samples
+    if (acc.count >= 12 && !document.body.classList.contains('live')) document.body.classList.add('live');
     timing.ema = timing.ema * 0.9 + (performance.now() - tA) * 0.1;
   }
   // the filament's colour and brightness now
   const K = T_COLD + (maxKelvin() - T_COLD) * state.heat;
   const glow = state.heat < 0.002 ? 0 : Math.min(1, state.heat * 25);
   const tint = filamentTint(K, REF_K).map((x) => x * glow);
+  if (DBG && frame < 12) { syncGL(); DBG.push(['step', frame, Math.round(performance.now() - tA0), shape, movingNow]); }
+  const tP = performance.now();
   post.draw(acc.textures(), { uTint: tint, uExposure: 1.0, uBloomAmt: 0.1, uGrain: 0.025, uTime: FIXED_T ?? t }, sz.cw, sz.ch);
+  if (DBG && frame < 12) { syncGL(); DBG.push(['post', Math.round(performance.now() - tP)]); }
   window.__k.spp = acc.count; window.__k.kelvin = K; window.__k.res = shape;
 }
-window.__k = { cam, state, acc, get scale() { return SCALE; }, set scale(v) { SCALE = v; } };
+window.__k = { marks: MARKS, cam, state, acc, get scale() { return SCALE; }, set scale(v) { SCALE = v; } };
 
 // compile without blocking the page (the shader is big for this kind of chip)
 (async () => {
@@ -187,18 +209,18 @@ window.__k = { cam, state, acc, get scale() { return SCALE; }, set scale(v) { SC
   hint.textContent = 'Preparing the glass…';
   document.body.classList.add('loading');
   const ext = gl.getExtension('KHR_parallel_shader_compile');
-  const src = sceneShader();
+  const src = sceneShader(q.get('strip') ? q.get('strip').split(',') : []);
   const vs = gl.createShader(gl.VERTEX_SHADER); gl.shaderSource(vs, FULLSCREEN_VS); gl.compileShader(vs);
   const fs = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(fs, src); gl.compileShader(fs);
   const p = gl.createProgram(); gl.attachShader(p, vs); gl.attachShader(p, fs); gl.linkProgram(p);
-  const tc = performance.now();
+  const tc = performance.now(); MARKS.compileStart = Math.round(tc);
   if (ext) while (!gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)) await new Promise((r) => setTimeout(r, 50));
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
     console.error(gl.getShaderInfoLog(fs) || gl.getProgramInfoLog(p));
     hint.textContent = 'This graphics chip could not build the renderer.';
     return;
   }
-  window.__k.compileMs = performance.now() - tc;
+  window.__k.compileMs = performance.now() - tc; MARKS.compiled = Math.round(performance.now());
   // wrap it the way glkit's programs look
   const uniforms = {};
   const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);

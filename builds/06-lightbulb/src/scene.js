@@ -36,13 +36,39 @@ export function filamentPoints() {
 
 const glslVec = (v) => `vec3(${v.map((x) => x.toFixed(4)).join(', ')})`;
 
-export function sceneShader() {
+// the neck's two quadric pieces for each surface (see NQ in the shader); slopes as dr/dy
+function neckPieces() {
+  const B = BULB, L = B.YJ - B.Y0, h = L / 2, s0 = 0.06, sJ = (B.YC - B.YJ) / B.RJ, out = [];
+  for (const off of [0, B.TH]) {
+    const r0 = B.RN0 - off, rJ = B.RJ - off, D1 = 2 * r0 * s0, BJ = 2 * rJ * sJ;
+    const S = (BJ - D1) / (2 * h), Dd = (r0 * r0 + D1 * h - rJ * rJ + BJ * h) / (h * h);
+    const C2 = (S + Dd) / 2, C1 = (S - Dd) / 2;
+    out.push([B.Y0, r0 * r0, D1, C1], [B.YJ, rJ * rJ, BJ, C2]);
+  }
+  return out.map((v) => `vec4(${v.map((x) => x.toFixed(5)).join(', ')})`).join(', ');
+}
+
+export function sceneShader(strip = []) {
   const B = BULB, F = filamentPoints();
-  const filDecl = F.map((p, i) => `  FP[${i}] = ${glslVec(p)};`).join('\n');
+  // constant arrays (not arrays filled per pixel): the Windows shader compiler turns them into a
+  // constant table, where a local array indexed by a loop counter is slow to build and to run
+  const filConst = `const vec3 FP[${F.length}] = vec3[](${F.map(glslVec).join(', ')});`;
+  const L0 = F[0], L1 = F[F.length - 1], dn = (p, d) => [p[0], p[1] + d, p[2]];
+  const W = [
+    [[-0.28, 4.45, 0], [-0.28, 5.3, 0], 0.032, 'M_COPPER'], [[0.28, 4.45, 0], [0.28, 5.3, 0], 0.032, 'M_COPPER'],
+    [[-0.28, 5.3, 0], [-0.62, 7.2, 0], 0.03, 'M_NICKEL'], [[0.28, 5.3, 0], [0.62, 7.2, 0], 0.03, 'M_NICKEL'],
+    [[-0.62, 7.2, 0], dn(L0, -0.02), 0.03, 'M_NICKEL'], [[0.62, 7.2, 0], dn(L1, -0.02), 0.03, 'M_NICKEL'],
+    [[0, 8.62, 0], dn(F[2], -0.05), 0.014, 'M_MOLY'], [[0, 8.62, 0], dn(F[F.length - 3], -0.05), 0.014, 'M_MOLY'],
+  ];
+  const wireDecl = `const vec3 WA[NWIRE] = vec3[](${W.map((w) => glslVec(w[0])).join(', ')});
+const vec3 WB[NWIRE] = vec3[](${W.map((w) => glslVec(w[1])).join(', ')});
+const float WR[NWIRE] = float[](${W.map((w) => w[2].toFixed(4)).join(', ')});
+const int WM[NWIRE] = int[](${W.map((w) => w[3]).join(', ')});`;
   return /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
-in vec2 vUv;
+${strip.map((x) => `#define NO_${x.toUpperCase()}
+`).join('')}in vec2 vUv;
 uniform sampler2D uPrev0, uPrev1;
 uniform int uZero;                 // always 0: loops start from it so the compiler cannot unroll them
 uniform int uFrame;
@@ -82,7 +108,7 @@ const vec3 GLASS_SIGMA = vec3(0.030, 0.010, 0.022);   // absorption per cm (a fa
 #define M_FIL 9
 #define M_LIGHT 10
 
-vec3 FP[${F.length}];
+${filConst}
 
 // ---------------------------------------------------------------- random numbers
 uint rs;
@@ -153,37 +179,36 @@ vec2 cylHit(vec3 ro, vec3 rd, float r, float y0, float y1) {
   return tn < tf ? vec2(tn, tf) : vec2(-1.0);
 }
 
-// the neck of the glass: a surface of revolution r(y) from Y0 to YJ (Hermite, meeting the globe smoothly)
-float neckR(float y) {
-  float s = clamp((y - Y0) / (YJ - Y0), 0.0, 1.0), L = YJ - Y0;
-  float s2 = s * s, s3 = s2 * s;
-  return (2.0 * s3 - 3.0 * s2 + 1.0) * RN0 + (s3 - 2.0 * s2 + s) * L * 0.06 + (-2.0 * s3 + 3.0 * s2) * RJ + (s3 - s2) * L * SLOPE_J;
-}
-float neckDR(float y) { return (neckR(y + 0.002) - neckR(y - 0.002)) / 0.004; }
-// signed distance (approximate) to the neck's outer (off = 0) or inner (off = TH) surface
-float neckSD(vec3 p, float off) { float r = neckR(p.y) - off; return (length(p.xz) - r) / sqrt(1.0 + pow(neckDR(p.y), 2.0)); }
-// march a neck surface; returns t or -1
-float neckHit(vec3 ro, vec3 rd, float off, float tmax) {
-  vec2 b = cylHit(ro, rd, RJ + 0.02, Y0, YJ);
-  if (b.y < 0.0) return -1.0;
-  float t = max(b.x, 0.0), t1 = min(b.y, tmax);
-  float s0 = sign(neckSD(ro + rd * t, off));
-  for (int i = uZero; i < 48; i++) {
-    if (t > t1) return -1.0;
-    float d = neckSD(ro + rd * t, off);
-    if (sign(d) != s0 || abs(d) < 2e-4) {
-      // refine between the last two points
-      float ta = t - max(abs(d), 0.004), tb = t;
-      for (int k = uZero; k < 6; k++) { float tm = 0.5 * (ta + tb); if (sign(neckSD(ro + rd * tm, off)) == s0) ta = tm; else tb = tm; }
-      return 0.5 * (ta + tb);
+// the neck of the glass: a surface of revolution from Y0 to YJ, meeting the globe smoothly. Two
+// pieces, each with radius squared quadratic in y (so a ray meets each in a quadratic: exact and
+// cheap; a marched curve here made the Windows shader build take over a minute on a first visit).
+// NQ[k*2 + j]: surface k (0 outer, 1 inner), piece j (0 lower, 1 upper): (y ref, A, B, C) with
+// r^2 = A + B (y - yref) + C (y - yref)^2
+const vec4 NQ[4] = vec4[](${neckPieces()});
+const float YM = ${(0.5 * (B.Y0 + B.YJ)).toFixed(4)};
+float neckHit(vec3 ro, vec3 rd, int k, float tmax) {
+  float best = -1.0;
+  for (int j = uZero; j < 2; j++) {
+    vec4 q = NQ[k * 2 + j];
+    float ya = j == 0 ? Y0 : YM, yb = j == 0 ? YM : YJ;
+    float u0 = ro.y - q.x;
+    float a = dot(rd.xz, rd.xz) - q.w * rd.y * rd.y;
+    float b = 2.0 * dot(ro.xz, rd.xz) - q.z * rd.y - 2.0 * q.w * u0 * rd.y;
+    float c = dot(ro.xz, ro.xz) - q.y - q.z * u0 - q.w * u0 * u0;
+    float h = b * b - 4.0 * a * c;
+    if (h < 0.0 || abs(a) < 1e-8) continue;
+    h = sqrt(h);
+    for (int s = uZero; s < 2; s++) {
+      float t = (-b + (s == 0 ? -h : h)) / (2.0 * a);
+      float y = ro.y + rd.y * t;
+      if (t > 1e-4 && t < tmax && y >= ya && y <= yb && (best < 0.0 || t < best)) best = t;
     }
-    t += max(abs(d) * 0.85, 0.004);
   }
-  return -1.0;
+  return best;
 }
-vec3 neckNormal(vec3 p, float off) {
-  vec2 e = vec2(0.002, 0.0);
-  return normalize(vec3(neckSD(p + e.xyy, off) - neckSD(p - e.xyy, off), neckSD(p + e.yxy, off) - neckSD(p - e.yxy, off), neckSD(p + e.yyx, off) - neckSD(p - e.yyx, off)));
+vec3 neckNormal(vec3 p, int k) {
+  vec4 q = NQ[k * 2 + (p.y < YM ? 0 : 1)];
+  return normalize(vec3(p.x, -0.5 * (q.z + 2.0 * q.w * (p.y - q.x)), p.z));
 }
 
 // the base: contact, black glass insulator, threaded shell with a rolled rim (signed distance)
@@ -217,31 +242,23 @@ float baseHit(vec3 ro, vec3 rd, float tmax) {
   return -1.0;
 }
 vec3 baseNormal(vec3 p) {
-  int m; vec2 e = vec2(0.0015, 0.0);
-  return normalize(vec3(baseSD(p + e.xyy, m) - baseSD(p - e.xyy, m), baseSD(p + e.yxy, m) - baseSD(p - e.yxy, m), baseSD(p + e.yyx, m) - baseSD(p - e.yyx, m)));
+  // four taps on a tetrahedron, in a loop so the compiler keeps one copy of baseSD
+  vec3 n = vec3(0.0); int m;
+  for (int i = uZero; i < 4; i++) {
+    vec3 e = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
+    n += e * baseSD(p + e * 0.0015, m);
+  }
+  return normalize(n);
 }
 
 // the wires: lead-ins (copper inside the pinch, nickel above), molybdenum hooks
 const int NWIRE = 8;
-vec3 WA[NWIRE], WB[NWIRE]; float WR[NWIRE]; int WM[NWIRE];
 // a soft box's diffuser is brightest in the middle and falls off towards its edges
 float boxFall(vec3 q, int i) {
   float u = dot(q, uLu[i]) / dot(uLu[i], uLu[i]), v = dot(q, uLv[i]) / dot(uLv[i], uLv[i]);
   return (0.3 + 0.7 * (1.0 - u * u) * (1.0 - v * v * v * v)) * 1.35;
 }
-void setupWires() {
-${F.map((p, i) => '').join('')}
-${filDecl}
-  vec3 L0 = FP[0], L1 = FP[${F.length - 1}];
-  WA[0] = vec3(-0.28, 4.45, 0.0); WB[0] = vec3(-0.28, 5.3, 0.0); WR[0] = 0.032; WM[0] = M_COPPER;
-  WA[1] = vec3( 0.28, 4.45, 0.0); WB[1] = vec3( 0.28, 5.3, 0.0); WR[1] = 0.032; WM[1] = M_COPPER;
-  WA[2] = vec3(-0.28, 5.3, 0.0); WB[2] = vec3(-0.62, 7.2, 0.0); WR[2] = 0.03; WM[2] = M_NICKEL;
-  WA[3] = vec3( 0.28, 5.3, 0.0); WB[3] = vec3( 0.62, 7.2, 0.0); WR[3] = 0.03; WM[3] = M_NICKEL;
-  WA[4] = vec3(-0.62, 7.2, 0.0); WB[4] = L0 - vec3(0.0, 0.02, 0.0); WR[4] = 0.03; WM[4] = M_NICKEL;
-  WA[5] = vec3( 0.62, 7.2, 0.0); WB[5] = L1 - vec3(0.0, 0.02, 0.0); WR[5] = 0.03; WM[5] = M_NICKEL;
-  WA[6] = vec3(0.0, 8.62, 0.0); WB[6] = FP[2] + vec3(0.0, -0.05, 0.0); WR[6] = 0.014; WM[6] = M_MOLY;
-  WA[7] = vec3(0.0, 8.62, 0.0); WB[7] = FP[${F.length - 3}] + vec3(0.0, -0.05, 0.0); WR[7] = 0.014; WM[7] = M_MOLY;
-}
+${wireDecl}
 
 // ---------------------------------------------------------------- the scene
 struct Hit { float t; vec3 n; int mat; int obj; vec3 p; float aux; };
@@ -282,12 +299,13 @@ Hit intersect(vec3 ro, vec3 rd) {
         }
       }
     }
+#ifndef NO_NECK
     // neck, outer and inner
     for (int k = uZero; k < 2; k++) {
-      float off = k == 0 ? 0.0 : TH;
-      float t = neckHit(ro, rd, off, h.t);
-      if (t > 0.0) consider(h, t, neckNormal(ro + rd * t, off), M_GLASS, 1 + k, 0.0);
+      float t = neckHit(ro, rd, k, h.t);
+      if (t > 0.0) consider(h, t, neckNormal(ro + rd * t, k), M_GLASS, 1 + k, 0.0);
     }
+#endif
     // stem tube (solid glass), pinch, arbor rod, bead
     vec2 c = cylHit(ro, rd, 0.42, Y0 - 0.05, 4.45);
     if (c.y > 1e-4) { float t = c.x > 1e-4 ? c.x : c.y; vec3 p = ro + rd * t; vec3 n = abs(p.y - 4.45) < 1e-3 ? vec3(0, 1, 0) : abs(p.y - (Y0 - 0.05)) < 1e-3 ? vec3(0, -1, 0) : vec3(p.x, 0.0, p.z) / 0.42; consider(h, t, n, M_GLASS, 3, 0.0); }
@@ -303,6 +321,7 @@ Hit intersect(vec3 ro, vec3 rd) {
       float t = capHit(ro, rd, WA[i], WB[i], WR[i]);
       if (t > 1e-4 && t < h.t) consider(h, t, capNormal(ro + rd * t, WA[i], WB[i], WR[i]), WM[i], 10 + i, 0.0);
     }
+#ifndef NO_FIL
     // filament
     for (int i = uZero; i < ${F.length - 1}; i++) {
       float t = capHit(ro, rd, FP[i], FP[i + 1], FIL_R);
@@ -320,9 +339,12 @@ Hit intersect(vec3 ro, vec3 rd) {
         consider(h, t, n, M_FIL, 20 + i, mix(0.35, 1.0, coil) * mix(0.75, 1.0, coil2));
       }
     }
+#endif
+#ifndef NO_BASE
     // base
     float tB = baseHit(ro, rd, h.t);
     if (tB > 0.0) { vec3 p = ro + rd * tB; int m; baseSD(p, m); consider(h, tB, baseNormal(p), m, 40, 0.0); }
+#endif
   }
   h.p = ro + rd * h.t;
   return h;
@@ -426,7 +448,6 @@ float sampleFil(vec3 p, vec3 n) {
 
 // ---------------------------------------------------------------- the path
 void main() {
-  setupWires();
   ivec2 px = ivec2(gl_FragCoord.xy);
   rs = pcg(uint(px.x) * 1973u + uint(px.y) * 9277u + uint(uFrame) * 26699u) | 1u;
   // camera ray with a thin lens
@@ -473,6 +494,7 @@ void main() {
       if (!entering) thr *= exp(-GLASS_SIGMA * h.t);
       float eta = 1.0;
       float ior = lambda > 0.0 ? IOR_A + IOR_B / (lambda * lambda) : 1.517;
+#ifndef NO_DUST
       // faint dust and a mould seam on the outside of the globe
       if (h.obj == 1 && front && p.y > YJ) {
         vec3 q = normalize(p - vec3(0.0, YC, 0.0));
@@ -484,6 +506,7 @@ void main() {
         float seam = exp(-pow(atan(q.z, q.x) - 2.2, 2.0) * 9000.0);
         nf = normalize(nf + vec3(-q.z, 0.0, q.x) * seam * 0.25);
       }
+#endif
       eta = entering ? 1.0 / ior : ior;
       float ci = -dot(rd, nf);
       float F = fresnel(ci, entering ? ior : 1.0 / ior);
