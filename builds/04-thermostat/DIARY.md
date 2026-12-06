@@ -1,6 +1,7 @@
 # 04 The thermostat: dev diary
 
-Built on 5 Dec 2026 by Claude Opus 5.5: v1, four rounds of my own, then round 5 after Sam played it.
+Built on 5 Dec 2026 by Claude Opus 5.5: v1, four rounds of my own, then round 5 after Sam played it,
+and round 6 on 6 Dec from the "where next" list below.
 The brief: a round wall thermostat whose 1980s LCD face shows a little world; every degree changes
 something, and there are secrets to find. The overview of all the builds is in `/DIARY.md`.
 
@@ -28,6 +29,7 @@ something, and there are secrets to find. The overview of all the builds is in `
 | Round 3 | Each secret in the close view, three frames apart with the LCD clock running; the power-on; a turn to 40 by keyboard; 3 s of frame timing; sound on. | Three secrets were one small still segment, so they were animated. 57 fps at 0.99 scale. Sound on threw no errors. |
 | Round 4 | Stills before and during a lightning frame; the room at 1, 27 and 38 °C. | The room light now follows the dial; 56 fps while turning. |
 | Round 5 | Real clicks and a real flick through `cdp.py` (below). | Each reaction and the flick seen working. Sam: "that's all working more like I expected". |
+| Round 6 | The tap map at three temperatures on laptop and phone; real clicks and finger taps on each new thing; sampling segments after a tap; fixed stills of the new secrets; tilt through the browser's orientation override (below). | Every new tap and both new secrets found by real input; tap areas measured before and after. |
 
 **Round 5 in more detail.** Sam found it beautiful but with little to do. To check the new things
 work with real input:
@@ -42,8 +44,28 @@ work with real input:
 
 ![Round 5: the panel at 18 °C at rest, during taps (smoke from the chimney, leaves falling, the person waving), and after a turn (SET showing)](diary/round5-taps.jpg)
 
-**What I could not confirm:** whether the tappable areas are big enough for a finger on a real phone
-(I tapped with an emulated mouse at desktop size), the sound by ear, and a stronger graphics chip.
+**Round 6 in more detail.** More to touch, taps that matter, and the phone as part of it.
+1. **Are the small things big enough for a finger?** The tap map at 390 px with touch said no: the
+   ducks were about 23 px across, the bird 27, the skater 29 (a fingertip is about 44). A tap now
+   finds a small thing within 22 px of it first; after, 60, 57 and 70 px.
+2. **Does each new tap do something?** Real clicks and finger taps on the ducks, the bird, the
+   swallows, the snowman and the skater each started the right reaction. My pictures of the snowman
+   missed his reaction twice: screenshots take longer here than the 0.6 s his hat was off. Sampling
+   the segments every 50 ms showed it working, and the hat now stays off about a second.
+3. **Can the tap secrets be found?** Tapping the person with the ducks out found the feeding secret,
+   on a laptop and on a phone. Three knocks on the ice found the other, though one run missed: the
+   page had been busy between press and release, so a quick tap looked like a press. Taps are now
+   timed by the input events, not by when the page gets to them.
+4. **Does tilt work?** A new `orient:` step in `cdp.py` sets the phone's angle through the browser's
+   own override, so the page gets real orientation events: the view turned each way and eased back
+   to the middle when held still.
+
+![Round 6: new taps at 20 °C and 0 °C](diary/round6-new-taps.jpg)
+![Round 6: the two tap secrets step by step](diary/round6-tap-secrets.jpg)
+![Round 6: the phone tilted left, level and right](diary/round6-tilt.jpg)
+
+**What I could not confirm:** a real finger on a real phone (touch and tilt were emulated), the sound
+by ear, and a stronger graphics chip.
 
 ## What was hard
 - **Fitting a whole world into 259 segments with no overlaps.** A real panel has one electrode layer.
@@ -70,8 +92,8 @@ About 1,930 lines. Reused: the WebGL helper from 02 (223 lines, 12%). New: the L
 (`engine/lcd.js`, reusable for any segment display), the art, the world, the renderer and the sound.
 
 ## Where I would take it next
-1. **More to tap, and taps that combine with the season**: the snowman, the skater, the birds, and
-   secrets that need both (feed the ducks at the right temperature, crack the ice at 4 °C).
-2. **Tilt the phone** to see the viewing-angle colour shift, as you would tilt a real LCD.
-3. **Remove the remaining overlaps** by laying the art out on a strict electrode plan.
-4. **Bigger targets on phones**: check the tap areas with a real finger and pad them if needed.
+Done in round 6: more to tap, two secrets that combine a tap with the temperature, tilt, and tap
+areas sized for a finger. Still to do:
+1. **Remove the remaining overlaps** by laying the art out on a strict electrode plan.
+2. **A real phone**: check the tap areas and the tilt in the hand.
+3. **A clock mode**: let the thermostat keep the real time of day, so the world is dark at night.

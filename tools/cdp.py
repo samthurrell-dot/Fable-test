@@ -3,7 +3,7 @@ standard library (no Playwright here). Loads a page at a size, waits for a condi
 steps, and saves screenshots.
 
   python tools/cdp.py URL --size 1280x720 [--mobile] [--wait "js expression"] [--timeout 120]
-         [--step "eval:js" | "shot:file.png" | "sleep:2" | "key:Space" | "click:x,y" | "hold:x,y,secs" | "wait:js"]...
+         [--step "eval:js" | "shot:file.png" | "sleep:2" | "key:Space" | "click:x,y" | "hold:x,y,secs" | "wait:js" | "orient:a,b,g"]...
 
 Steps run in order after the wait. Each eval prints its result. A screenshot of the whole page
 goes to the file named. The headless browser uses its own profile in --profile (default: a
@@ -181,6 +181,10 @@ def main():
                 x, y = pts[-1]
                 if kind == 'drag': p.call('Input.dispatchMouseEvent', type='mouseReleased', x=x, y=y, button='left', clickCount=1)
                 else: p.call('Input.dispatchTouchEvent', type='touchEnd', touchPoints=[])
+            elif kind == 'orient':
+                # orient:alpha,beta,gamma: the device's tilt in degrees, as a phone would report it
+                al, be, ga = map(float, arg.split(','))
+                p.call('DeviceOrientation.setDeviceOrientationOverride', alpha=al, beta=be, gamma=ga)
             elif kind == 'wheel':
                 x, y, dy = map(float, arg.split(','))
                 p.call('Input.dispatchMouseEvent', type='mouseWheel', x=x, y=y, deltaX=0, deltaY=dy)

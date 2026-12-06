@@ -67,13 +67,29 @@ dial.T = dial.target = yearT(dial.phase); dial.d = Math.round(dial.T);
 const found = new Set(JSON.parse(localStorage.getItem('thermostat-secrets') || '[]'));
 
 // ---- camera
-const cam = { yaw: VIEWS[VIEW]?.yaw ?? -9, pitch: VIEWS[VIEW]?.pitch ?? 6, px: 0, py: 0, ppx: 0, ppy: 0 };
+const cam = { yaw: VIEWS[VIEW]?.yaw ?? -9, pitch: VIEWS[VIEW]?.pitch ?? 6, px: 0, py: 0, ppx: 0, ppy: 0, tx: 0, ty: 0 };
+// the phone's tilt, from where it was held at first; the rest position drifts slowly to how it is
+// held now, so a tilt is felt but a new way of holding it settles back to the middle
+const tilt = { b: 0, g: 0, b0: null, g0: null, asked: false };
+addEventListener('deviceorientation', (e) => {
+  if (e.beta == null || e.gamma == null) return;
+  tilt.b = e.beta; tilt.g = e.gamma;
+  if (tilt.b0 === null) { tilt.b0 = e.beta; tilt.g0 = e.gamma; }
+});
+function askTilt() {
+  // iPhones ask first, and only from a tap
+  if (tilt.asked) return; tilt.asked = true;
+  const D = window.DeviceOrientationEvent;
+  if (D && typeof D.requestPermission === 'function') D.requestPermission().catch(() => {});
+}
 function camera(aspect) {
   const v = VIEWS[VIEW] || VIEWS.front;
   const fov = (v.fov * Math.PI) / 180, tanHalf = Math.tan(fov / 2);
   const fit = aspect < 1 ? 1.1 * aspect : 0.84;      // share of the short side the device fills
   const D = v.radius / (tanHalf * fit);
-  const yaw = ((v.yaw + cam.ppx * 2.4) * Math.PI) / 180, pitch = ((v.pitch - cam.ppy * 1.8) * Math.PI) / 180;
+  // the pointer moves the view a little; tilting a phone moves it more, as you would tilt a real
+  // LCD to see its colours shift
+  const yaw = ((v.yaw + cam.ppx * 2.4 + cam.tx * 14) * Math.PI) / 180, pitch = ((v.pitch - cam.ppy * 1.8 - cam.ty * 10) * Math.PI) / 180;
   const t = v.target;
   const pos = [t[0] + D * Math.sin(yaw) * Math.cos(pitch), t[1] + D * Math.sin(pitch), t[2] + D * Math.cos(yaw) * Math.cos(pitch)];
   const z = normalize([t[0] - pos[0], t[1] - pos[1], t[2] - pos[2]]);
@@ -89,20 +105,32 @@ function project(c, p) {
 
 // ---- the little world under a tap: the LCD lies flat in the face, so a ray from the eye meets it
 // at FACE_Z; the boxes of a few segments in LCD units say what is where
+// [what a tap there pokes, its segments, padding (LCD units), only while one of them is on]
 const ZONES = {
-  house: ['house-walls', 'house-roof', 'house-chimney', 'house-door'],
-  tree: ['tree-branches', 'tree-trunk'],
-  pond: ['pond'],
-  person: ['person-head', 'person-body', 'person-legs'],
-  sky: ['sun', 'cloud-rain', 'cloud-snow'],
+  house: ['house', ['house-walls', 'house-roof', 'house-chimney', 'house-door'], 18],
+  tree: ['tree', ['tree-branches', 'tree-trunk'], 18],
+  pond: ['pond', ['pond'], 18],
+  person: ['person', ['person-head', 'person-body', 'person-legs'], 34],
+  sky: ['sky', ['sun', 'cloud-rain', 'cloud-snow'], 18],
+  snowman: ['snowman', ['snow-base', 'snow-middle', 'snow-head', 'snow-hat'], 16, true],
+  skater: ['skater', ['skater-1', 'skater-2', 'skater-3', 'skater-4', 'figure-eight'], 10, true],
+  ducks: ['ducks', ['duck-1', 'duck-2'], 14, true],
+  geese: ['flock', ['geese-1', 'geese-2'], 22, true],
+  swallows: ['flock', ['swallow-1', 'swallow-2', 'swallow-3'], 22, true],
+  birdRoof: ['bird', ['bird-roof'], 20, true],
+  birdChimney: ['bird', ['bird-chimney'], 20, true],
+  birdHill: ['bird', ['bird-hill'], 20, true],
 };
+// a finger is wider than a cursor: a tap this close to a small thing still finds it (CSS px)
+const FINGER = PHONE ? 22 : 8;
 const zoneBox = {};
-for (const [z, names] of Object.entries(ZONES)) {
+for (const [z, [, names, pad]] of Object.entries(ZONES)) {
   const kk = lcd.res / lcd.units, b = [1e9, 1e9, -1e9, -1e9];
   for (const n of names) { const st = lcd.stamps[lcd.index(n)]; if (!st) continue; b[0] = Math.min(b[0], st.x / kk); b[1] = Math.min(b[1], st.y / kk); b[2] = Math.max(b[2], (st.x + st.w) / kk); b[3] = Math.max(b[3], (st.y + st.h) / kk); }
-  const pad = z === 'person' ? 34 : 18;
-  zoneBox[z] = [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad];
+  const p = pad;
+  zoneBox[z] = [b[0] - p, b[1] - p, b[2] + p, b[3] + p];
 }
+const lit = (n) => lcd.target[lcd.index(n)] > 0;
 function sceneAt(sx, sy) {
   const c = camera(innerWidth / innerHeight);
   const nx = (sx / innerWidth) * 2 - 1, ny = 1 - (sy / innerHeight) * 2;
@@ -111,18 +139,39 @@ function sceneAt(sx, sy) {
   const X = c.pos[0] + d[0] * t, Y = c.pos[1] + d[1] * t;
   if (Math.hypot(X, Y) > DEVICE.lcdR) return null;
   const u = (X / (2 * DEVICE.lcdR) + 0.5) * lcd.units, v = (-Y / (2 * DEVICE.lcdR) + 0.5) * lcd.units;
-  // the smallest box that holds the point (the person stands in front of the house)
+  // LCD units per screen pixel here, for the finger's reach
+  const [ox, oy] = project(c, [0, 0, DEVICE.faceZ]), [ex, ey] = project(c, [DEVICE.lcdR, 0, DEVICE.faceZ]);
+  const reach = FINGER * lcd.units / 2 / Math.max(1, Math.hypot(ex - ox, ey - oy));
+  // the smallest box within a finger's reach (the person stands in front of the house, the
+  // ducks swim on the pond)
   let best = null, area = 1e12;
   for (const [z, b] of Object.entries(zoneBox)) {
-    if (u < b[0] || u > b[2] || v < b[1] || v > b[3]) continue;
+    const dx = Math.max(b[0] - u, 0, u - b[2]), dy = Math.max(b[1] - v, 0, v - b[3]);
+    if (Math.hypot(dx, dy) > reach) continue;
+    const [what, names, , onlyLit] = ZONES[z];
+    if (onlyLit && !names.some(lit)) continue;
     const a = (b[2] - b[0]) * (b[3] - b[1]);
-    if (a < area) { area = a; best = z; }
+    if (a < area) { area = a; best = what; }
   }
   return best || (v < 420 ? 'sky' : null);
 }
 const pokes = [];
+const knocks = [];
+function tapSecret(id, now) {
+  dial.secret = id; dial.secretStart = now;
+  discover(SECRETS.find((s) => s.id === id));
+  sound.chirp();
+}
 function poke(what) {
   const now = performance.now() / 1000;
+  // the person with bread while the ducks are out: feeding the ducks
+  if (what === 'person' && (lit('duck-1') || lit('duck-2'))) { tapSecret('feed', now); return; }
+  // three knocks on the thickest ice (0 to 2 degrees) within three seconds break it
+  if ((what === 'pond' || what === 'skater') && dial.d <= 2 && dial.secret !== 'crack') {
+    knocks.push(now);
+    while (knocks.length && now - knocks[0] > 3) knocks.shift();
+    if (knocks.length >= 3) { knocks.length = 0; tapSecret('crack', now); return; }
+  }
   for (let i = pokes.length - 1; i >= 0; i--) if (pokes[i].what === what) pokes.splice(i, 1);
   pokes.push({ what, t0: now });
   sound.chirp();
@@ -139,7 +188,8 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   const c = camera(innerWidth / innerHeight);
   const [cx, cy] = project(c, [0, 0, DEVICE.ringTop]);
-  drag = { id: e.pointerId, cx, cy, a: Math.atan2(e.clientY - cy, e.clientX - cx), x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0, v: 0, lt: performance.now() };
+  askTilt();
+  drag = { id: e.pointerId, cx, cy, a: Math.atan2(e.clientY - cy, e.clientX - cx), x0: e.clientX, y0: e.clientY, t0: e.timeStamp, moved: 0, v: 0, lt: performance.now() };
   touchInput();
   dial.coast = 0;
   dial.target = dial.T;
@@ -163,7 +213,8 @@ canvas.addEventListener('pointermove', (e) => {
 });
 const endDrag = (e) => {
   if (!drag || e.pointerId !== drag.id) return;
-  const quick = performance.now() - drag.t0 < 450;
+  // (timed by the events themselves, so a slow frame between them does not turn a tap into a press)
+  const quick = e.timeStamp - drag.t0 < 450;
   // a tap (not a turn) on the little world: whatever is there answers
   if (drag.moved < 8 && quick && e.type === 'pointerup') { const w = sceneAt(e.clientX, e.clientY); if (w) poke(w); }
   // let go while turning fast: the ring spins on and slows by itself
@@ -203,7 +254,7 @@ function discover(s) {
   renderList();
   listBtn.classList.remove('flash'); void listBtn.offsetWidth; listBtn.classList.add('flash');
   sound.tune(found.size === SECRETS.length ? 'all' : s.id === 'snap' ? 'snap' : 'secret');
-  toast.textContent = (found.size === SECRETS.length ? 'All nine! ' : 'Found: ') + s.name;
+  toast.textContent = (found.size === SECRETS.length ? 'All of them! ' : 'Found: ') + s.name;
   toast.classList.remove('show'); void toast.offsetWidth; toast.classList.add('show');
   if (found.size === SECRETS.length) testUntil = performance.now() / 1000 + 2.4;
 }
@@ -257,11 +308,13 @@ function stepDial(dt, now) {
     }
   }
   if (dial.secret === 'snap' && (now > dial.snapUntil || dial.d > 4)) dial.secret = null;
+  // a tapped secret plays once through
+  if ((dial.secret === 'feed' || dial.secret === 'crack') && now - dial.secretStart > 12 * TICK) dial.secret = null;
   // secrets at exact values: hold the ring there
   if (dial.user && !idle && Math.abs(dial.T - dial.d) < 0.2 && dial.secret !== 'snap') {
     dial.dwell += dt;
     const s = SECRETS.find((x) => x.at === dial.d);
-    if (s && dial.dwell > DWELL && dial.secret !== s.id) { dial.secret = s.id; dial.secretStart = now; discover(s); }
+    if (s && dial.dwell > DWELL && !dial.secret) { dial.secret = s.id; dial.secretStart = now; discover(s); }
   }
   return idle;
 }
@@ -314,6 +367,12 @@ function frame(ms) {
   // camera eases toward the pointer (a small parallax: the reflections slide)
   const e = 1 - Math.exp(-dt * 3);
   cam.ppx += (cam.px - cam.ppx) * e; cam.ppy += (cam.py - cam.ppy) * e;
+  if (tilt.b0 !== null && FIXED_T === null) {
+    const rest = 1 - Math.exp(-dt * 0.12);
+    tilt.b0 += (tilt.b - tilt.b0) * rest; tilt.g0 += (tilt.g - tilt.g0) * rest;
+    const tx = clamp((tilt.g - tilt.g0) / 25, -1, 1), ty = clamp((tilt.b - tilt.b0) / 25, -1, 1);
+    cam.tx += (tx - cam.tx) * e * 2; cam.ty += (ty - cam.ty) * e * 2;
+  }
   const aspect = innerWidth / innerHeight;
   const c = camera(aspect);
   const pointer = -((GAUGE.start + (dial.T / 40) * GAUGE.sweep) * Math.PI) / 180;
@@ -349,5 +408,5 @@ function frame(ms) {
   if (!shown) { shown = true; loadEl.remove(); }
   requestAnimationFrame(frame);
 }
-window.__k = { dial, lcd, cam, sceneAt, poke, zoneBox, pokes, get scale() { return SCALE; }, set scale(v) { SCALE = v; }, segmentsOn, found };
+window.__k = { dial, lcd, cam, tilt, sceneAt, poke, zoneBox, pokes, get scale() { return SCALE; }, set scale(v) { SCALE = v; }, segmentsOn, found };
 requestAnimationFrame(frame);

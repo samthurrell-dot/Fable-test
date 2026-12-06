@@ -11,7 +11,7 @@ the paint are made in code. See ROUNDS.md for what changed when.
 | `engine/lcd.js` | The LCD engine: segments drawn once as stamps, a target and a level per segment, the fade, the ghost layer, an overlap checker. Reusable for any segment display. |
 | `engine/glkit.js` | Compile programs, set uniforms by name (copied from build 03). |
 | `src/art.js` | Every segment as a few lines of drawing (`S(name, d => …)`), plus the printed mask round the panel. |
-| `src/world.js` | `segmentsOn(d, {trend, k, secret, secretK, mode})`: which segments are on. Pure, so stills and tests are exact. The nine secrets. |
+| `src/world.js` | `segmentsOn(d, {trend, k, secret, secretK, mode})`: which segments are on. Pure, so stills and tests are exact. The secrets (eleven since round 6: eight at exact values, two that need a tap at the right temperature, and the cold snap). |
 | `src/shaders.js` | Scene (ray marched device, wall, shadow, glass, LCD), the paint bake, the finishing pass. |
 | `src/render.js` | Targets, textures, the draw. |
 | `src/sound.js` | Detent click, piezo chirp, short tunes, all made with WebAudio; muted until asked. |

@@ -6,7 +6,8 @@ import { DIGIT_PARTS, FLAKES, CLUSTERS } from './art.js';
 
 export const TICK = 0.38;          // seconds per LCD step (the figures move on this clock)
 
-// Eight secrets at exact values (hold the dial there) and one for a fast turn from 40 to 0
+// Eight secrets at exact values (hold the dial there), two that need a tap at the right
+// temperature, and one for a fast turn from 40 to 0
 export const SECRETS = [
   { id: 'eight', at: 0, name: 'A figure of eight on the ice', clue: 'Where water freezes, a skater shows off.' },
   { id: 'fish', at: 4, name: 'A fish under the ice at 4 °C', clue: 'Water is heaviest at this temperature. Look under the ice.' },
@@ -16,6 +17,8 @@ export const SECRETS = [
   { id: 'balloon', at: 30, name: 'A balloon drifts over', clue: 'A hot day: thirty, and something rises.' },
   { id: 'heart', at: 37, name: 'A heartbeat at body heat', clue: 'Body heat.' },
   { id: 'shades', at: 40, name: 'The sun puts its shades on', clue: 'As hot as the dial goes.' },
+  { id: 'feed', at: null, tap: true, name: 'Feeding the ducks', clue: 'Someone on the pond is hungry. Who has the bread?' },
+  { id: 'crack', at: null, tap: true, name: 'A fish escapes through the ice', clue: 'Knock three times on the thickest ice.' },
   { id: 'snap', at: null, name: 'Cold snap: 40 to 0 in two seconds', clue: 'From the hottest to freezing in under two seconds.' },
 ];
 
@@ -105,6 +108,8 @@ export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mo
     else add('skater-' + (1 + (k % 6 < 4 ? k % 6 : 6 - (k % 6))));
   }
   if (secret === 'fish') add('fish-under-ice');
+  // tapped secrets: the person throws bread and the duck comes to eat; three knocks break the ice
+  const tapSecret = secret === 'feed' || secret === 'crack';
   if (band(d, 5, 35)) add('ripple-' + (1 + (k % 3)));
   if (band(d, 10, 26)) add('duck-' + (1 + (Math.floor(k / 2) % 2)));
   if (band(d, 16, 30)) { const f = k % 7; if (f >= 1 && f <= 3) add('fish-' + f); }
@@ -164,8 +169,29 @@ export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mo
   // ---- the black cat walks across
   if (secret === 'cat') { const p = secretK % 4; if (p < 3) add('cat-' + (p + 1)); }
 
-  // ---- taps on the scene: each thing answers for a moment, with the segments it already has
   const drop = (name) => { let x; while ((x = on.indexOf(name)) >= 0) on.splice(x, 1); };
+  if (tapSecret) {
+    const p = secretK;
+    if (secret === 'feed') {
+      if (p < 2) { drop('person-arm-down'); drop('umbrella'); drop('umbrella-handle'); drop('person-arm-up'); add(p === 0 ? 'person-arm-up' : 'person-arm-down'); }
+      for (let i = 1; i <= 3; i++) { drop('ripple-' + i); drop('fish-' + i); }
+      if (p >= 1 && p < 4) add('ripple-' + p);                   // the crumbs land
+      // the duck paddles over toward the crumbs and dips for them (its two places overlap, so
+      // it is only ever in one)
+      drop('duck-1'); drop('duck-2');
+      if (p === 2) add('duck-2');
+      else if (p >= 3 && !(p >= 5 && p <= 9 && p % 2)) add('duck-1');
+      if (p >= 5 && p < 8) add('fish-' + (p - 4));               // a fish wants some too
+    } else {
+      drop('ice'); add('ice-crack');
+      for (let i = 1; i <= 3; i++) { drop('ripple-' + i); drop('fish-' + i); }
+      if (p < 9) add('ripple-' + (1 + (p % 3)));
+      if (p >= 2 && p < 5) add('fish-' + (p - 1));                // out through the hole
+      if (p >= 5 && p < 9) add('fish-under-ice');
+    }
+  }
+
+  // ---- taps on the scene: each thing answers for a moment, with the segments it already has
   for (const { what, age } of pokes) {
     if (age < 0 || age >= POKE_STEPS) continue;
     if (what === 'person') {
@@ -191,6 +217,27 @@ export function segmentsOn(d, { trend = 1, k = 0, secret = null, secretK = 0, mo
       // a shake: leaves (or snow) come down, two at a time
       for (let i = 1; i <= 6; i++) drop('fall-' + i);
       if (age < 9) add('fall-' + (1 + (age % 3)), 'fall-' + (4 + ((age + 1) % 3)));
+    } else if (what === 'snowman') {
+      // tips his hat, waves his twig arms and blinks
+      if (age >= 1 && age <= 5) drop('snow-hat');
+      if (age % 2 && age < 7) drop('snow-arms');
+      if (age === 5) { drop('snow-eyes'); drop('snow-shades'); }
+    } else if (what === 'skater') {
+      // a quick run along the ice, and a twirl at the end
+      for (let i = 1; i <= 4; i++) drop('skater-' + i);
+      add('skater-' + (age < 4 ? age + 1 : age < 8 ? 4 - (age % 2) : 1 + (age % 4)));
+    } else if (what === 'bird') {
+      // the bird on its perch takes off, flies over and comes back
+      if (age < 7) { drop('bird-roof'); drop('bird-chimney'); drop('bird-hill'); }
+      if (age < 6) add('swallow-' + (1 + (age % 3)));
+    } else if (what === 'flock') {
+      // the flock flaps hard and the swallows dart about
+      if (on.some((n) => n.startsWith('geese'))) { drop('geese-1'); drop('geese-2'); add('geese-' + (1 + (age % 2))); }
+      if (on.some((n) => n.startsWith('swallow'))) { for (let i = 1; i <= 3; i++) drop('swallow-' + i); add('swallow-' + (1 + (age % 3))); }
+    } else if (what === 'ducks') {
+      // the ducks upend, tails up, and ripples spread
+      if (age % 2) { drop('duck-1'); drop('duck-2'); }
+      if (age < 6) { drop('ripple-3'); if (age % 3 !== 2) add('ripple-3'); }
     } else if (what === 'sky') {
       if (on.includes('sun-eyes') && (age === 1 || age === 3)) drop('sun-eyes');            // a wink
       if (on.includes('sun')) { drop('rays-a'); drop('rays-b'); drop('rays-c'); add(['rays-a', 'rays-b', 'rays-c'][age % 3]); }
