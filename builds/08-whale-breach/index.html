@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The breach</title>
+<meta name="description" content="A humpback whale breaches at sunrise: a ten-second film made entirely by code and drawn live in the browser, with the code scrolling beside it.">
+<meta property="og:title" content="The breach">
+<meta property="og:description" content="A humpback breaches at sunrise. Every frame is drawn by the code you see beside it.">
+<meta property="og:image" content="share/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="share/icon.png">
+<style>
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: #0b0c10; overflow: hidden; }
+  body { font: 14px/1.4 "Helvetica Neue", Arial, sans-serif; color: #e9e3da; -webkit-font-smoothing: antialiased; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .head { position: fixed; left: 20px; top: 16px; pointer-events: none; text-shadow: 0 1px 8px rgba(0,0,0,.45); }
+  .head h1 { margin: 0; font-size: 15px; font-weight: 500; letter-spacing: .02em; }
+  .head p { margin: 3px 0 0; font-size: 13px; color: rgba(240,234,224,.78); max-width: 340px; }
+  #sound { position: fixed; top: 14px; right: calc(min(34vw, 520px) + 16px); font: inherit; color: #efe9e0; background: rgba(10,12,16,.4);
+    border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 7px 14px; min-height: 38px; cursor: pointer; backdrop-filter: blur(6px); }
+  .nocode #sound { right: 16px; }
+  /* the code beside the film */
+  #code { position: fixed; top: 0; right: 0; bottom: 0; width: min(34vw, 520px); background: linear-gradient(90deg, rgba(8,9,13,.55), rgba(8,9,13,.86) 18%);
+    font: 11px/17px ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; color: #b9b3aa; overflow: hidden;
+    -webkit-mask-image: linear-gradient(transparent, #000 70px, #000 calc(100% - 70px), transparent); mask-image: linear-gradient(transparent, #000 70px, #000 calc(100% - 70px), transparent); }
+  .nocode #code { display: none; }
+  #code .top { position: absolute; z-index: 2; left: 0; right: 0; top: 0; padding: 18px 18px 8px; font: 12px/1.4 "Helvetica Neue", Arial, sans-serif; color: #e9e3da; }
+  #code .top b { font-weight: 600; } #code .top span { color: #a49d93; }
+  #code .lines { position: absolute; left: 0; right: 0; top: 70px; padding: 0 14px 0 0; white-space: pre; will-change: transform; }
+  #code .ln span { display: inline-block; width: 46px; padding-right: 12px; text-align: right; color: #5c5850; user-select: none; }
+  #code .ln b { font-weight: normal; color: #d8a36a; } #code .ln i { font-style: normal; color: #8fc1c9; } #code .ln em { font-style: normal; color: #7b766d; }
+  #code .ln.lit { background: rgba(233,165,76,.09); color: #ece6dc; } #code .ln.lit span { color: #c98b45; }
+  #code .fh { margin: 14px 0 4px 58px; color: #e9a54c; font-weight: 600; }
+  /* the film's own bar: drag to scrub */
+  #bar { position: fixed; left: 20px; right: calc(min(34vw, 520px) + 20px); bottom: max(18px, env(safe-area-inset-bottom)); height: 22px; cursor: pointer; touch-action: none; }
+  .nocode #bar { right: 20px; }
+  #bar::before { content: ""; position: absolute; left: 0; right: 0; top: 10px; height: 2px; background: rgba(255,255,255,.22); border-radius: 2px; }
+  #bar i { position: absolute; left: 0; right: 0; top: 0; height: 22px; pointer-events: none; }
+  #bar i::after { content: ""; position: absolute; left: -6px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: #f2ece3; box-shadow: 0 1px 6px rgba(0,0,0,.5); }
+  @media (max-aspect-ratio: 11/10) {
+    #code { top: auto; left: 0; width: auto; height: 34vh; background: linear-gradient(rgba(8,9,13,.6), rgba(8,9,13,.9) 20%); }
+    #code .top { padding: 12px 14px 6px; } #code .lines { top: 46px; }
+    #sound { right: 14px; }
+    #bar { right: 20px; bottom: calc(34vh + 10px); }
+    .head p { max-width: 230px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="Sunrise over a calm sea. A humpback whale bursts out of the water, turns onto its back in the air and falls back in a wall of spray."></canvas>
+<div class="head"><h1>The breach</h1><p id="hint">A film made by code, drawn as you watch. Drag the bar to scrub; Space pauses; C hides the code.</p></div>
+<button id="sound" aria-pressed="false">Enable sound</button>
+<aside id="code" aria-label="The code that makes this film"><div class="top"><b class="count">…</b> <span>of code made this film</span><br><span class="file"></span></div><div class="lines"></div></aside>
+<div id="bar" role="slider" aria-label="Time in the shot" aria-valuemin="0" aria-valuemax="10"><i></i></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
