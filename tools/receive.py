@@ -12,4 +12,4 @@ class H(BaseHTTPRequestHandler):
         open(os.path.join(OUT, name), 'wb').write(data)
         self.send_response(200); self.send_header('Access-Control-Allow-Origin', '*'); self.end_headers(); self.wfile.write(b'ok')
     def log_message(self, *a): pass
-HTTPServer(('127.0.0.1', 8614), H).serve_forever()
+HTTPServer(('127.0.0.1', int(sys.argv[2]) if len(sys.argv) > 2 else 8614), H).serve_forever()

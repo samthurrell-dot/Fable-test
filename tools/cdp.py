@@ -2,8 +2,8 @@
 standard library (no Playwright here). Loads a page at a size, waits for a condition, runs
 steps, and saves screenshots.
 
-  python tools/cdp.py URL --size 1280x720 [--mobile] [--wait "js expression"] [--timeout 120]
-         [--step "eval:js" | "shot:file.png" | "sleep:2" | "key:Space" | "click:x,y" | "hold:x,y,secs" | "wait:js" | "orient:a,b,g"]...
+  python tools/cdp.py URL --size 1280x720 [--mobile] [--cpu] [--wait "js expression"] [--timeout 120]
+         [--step "eval:js" | "shot:file.png" | "sleep:2" | "key:Space" | "key:KeyE" | "click:x,y" | "hold:x,y,secs" | "wait:js" | "orient:a,b,g"]...
 
 Steps run in order after the wait. Each eval prints its result. A screenshot of the whole page
 goes to the file named. The headless browser uses its own profile in --profile (default: a
@@ -98,12 +98,14 @@ def main():
     ap.add_argument('--step', action='append', default=[])
     ap.add_argument('--profile', default=None)
     ap.add_argument('--port', type=int, default=9333)
+    ap.add_argument('--cpu', action='store_true', help='render WebGL on the CPU (SwiftShader): slow, but cannot reset the GPU')
     a = ap.parse_args()
     w, h = map(int, a.size.split('x'))
     prof = a.profile or os.path.join(os.environ.get('TEMP', '.'), 'cdp-edge-profile')
     for sub in ('Cache', 'Code Cache'):
         shutil.rmtree(os.path.join(prof, 'Default', sub), ignore_errors=True)
-    proc = subprocess.Popen([EDGE, '--headless=new', '--use-angle=d3d11', '--ignore-gpu-blocklist',
+    angle = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] if a.cpu else ['--use-angle=d3d11', '--ignore-gpu-blocklist']
+    proc = subprocess.Popen([EDGE, '--headless=new', *angle,
                              f'--remote-debugging-port={a.port}', f'--user-data-dir={prof}', f'--window-size={w},{h}',
                              'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -147,9 +149,10 @@ def main():
                 img = p.call('Page.captureScreenshot', format='png')['data']
                 open(arg, 'wb').write(base64.b64decode(img)); print('saved', arg)
             elif kind == 'key':
-                code = {'Space': (' ', 32), 'KeyC': ('c', 67), 'ArrowRight': ('', 39), 'ArrowLeft': ('', 37), 'Escape': ('', 27), 'Enter': ('\r', 13), 'ArrowUp': ('', 38), 'ArrowDown': ('', 40), 'Home': ('', 36), 'End': ('', 35), 'PageUp': ('', 33), 'PageDown': ('', 34)}.get(arg, (arg, 0))
+                code = {'Space': (' ', 32), 'KeyC': ('c', 67), 'ArrowRight': ('', 39), 'ArrowLeft': ('', 37), 'Escape': ('', 27), 'Enter': ('\r', 13), 'ArrowUp': ('', 38), 'ArrowDown': ('', 40), 'Home': ('', 36), 'End': ('', 35), 'PageUp': ('', 33), 'PageDown': ('', 34)}.get(arg)
+                if not code: code = (arg[3].lower(), ord(arg[3])) if arg.startswith('Key') and len(arg) == 4 else ('', 0)
                 for t in ('keyDown', 'keyUp'):
-                    p.call('Input.dispatchKeyEvent', type=t, code=arg, key=arg if len(arg) > 1 and arg != 'Space' else code[0], text=code[0] if t == 'keyDown' else '', windowsVirtualKeyCode=code[1])
+                    p.call('Input.dispatchKeyEvent', type=t, code=arg, key=code[0] if (arg == 'Space' or arg.startswith('Key')) else arg, text=code[0] if t == 'keyDown' else '', windowsVirtualKeyCode=code[1])
             elif kind in ('click', 'tap'):
                 x, y = map(float, arg.split(','))
                 if kind == 'tap':
