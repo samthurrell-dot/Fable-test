@@ -241,7 +241,7 @@ void main() {
     vec3 tTheta = normalize(vec3(-sin(th), 0.0, cos(th)));
     vec3 tV = normalize(cross(vBN, tTheta));
     float rr = length(bp.xz);
-    float dabEdge = 1e3;
+    float dabEdge = 1e3, seamStr = 0.5;
 #if PART == 2
     // ---- gold: seam beads, filled chips, a lost chip being filled
     if (kind > 3.5 && uForceGold < 0.5) {
@@ -262,6 +262,10 @@ void main() {
           return;
         }
       } else if (vGold.x > uFlow) discard;
+      // how strong the mend that laid this seam was (the fraction carried with its number):
+      // a hasty mend leaves a thin, dull line, a careful one a full, bright bead
+      seamStr = fract(vGold.y) / 0.9;
+      if (abs(vGold.z) > mix(0.6, 1.01, smoothstep(0.1, 0.5, seamStr))) discard;
     }
     // a lost chip being filled: the gold grows in from the edges of the gap
     if (uForceGold > 0.5 && (vnoise(vB * 260.0) * 0.6 + vnoise(vB * 900.0) * 0.25) + 0.08 > uFillShow * 0.93) discard;
@@ -292,6 +296,7 @@ void main() {
       col += GOLD * mix(GOLD, vec3(1.0), 0.35) * studioDiffuse(nb, shKey, shTop) * (0.3 - 0.2 * wet) * (kind > 3.5 ? 1.0 : 1.7);
       // the lacquer under the gold shows dark at the very edge of a bead
       if (kind > 3.5) col *= mix(0.55, 1.0, smoothstep(1.0, 0.55, abs(vGold.z)));
+      if (kind > 3.5) col *= mix(0.72, 1.0, smoothstep(0.1, 0.5, seamStr)) * (1.0 + 0.18 * smoothstep(0.6, 1.0, seamStr));
       col += GOLD * 0.03 * wet;
 #if FAR
       col = min(col, vec3(1.2));

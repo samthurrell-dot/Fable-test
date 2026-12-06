@@ -39,7 +39,18 @@ export const HANDS = {
   maxDabs: 48,
   enough: 0.88,        // share of the cracks brushed before the rest fills by itself
   flowRest: 1.6,       // seconds for the rest to fill
-};   // the bowl stands on its contact points' radius
+  // the brush is lacquer: a slow stroke lays a fat bead, a quick one a thin one, and held still
+  // the lacquer pools and keeps running
+  slowSpeed: 120,      // pointer speed (px/s) for the fattest bead...
+  fastSpeed: 1400,     // ...and for the thinnest
+  fat: 1.45, thin: 0.5,// bead size at those speeds, times dab0 and dabMax
+  poolRate: 0.014,     // held still, the bead grows this fast (m/s)...
+  poolMax: 0.03,       // ...up to this far from the touch
+};
+// how well a hand mend was done sets how strong its seams are (0..1); a mend left to itself is 0.5
+export function mendStrength(setShare, brushShare) {
+  return Math.max(0, Math.min(1, 0.15 + 0.35 * setShare + 0.5 * brushShare));
+}   // the bowl stands on its contact points' radius
 
 // ground for the pieces: the board's top, and the paper floor beyond it
 function ground(x, z) {
@@ -106,8 +117,9 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
     st.strikes++;
     // struck by hand: the viewer gathers the pieces and brushes the gold on themselves
     st.hands = force != null;
+    st.byHand = 0; st.brushed = 0;
     st.pending = breakJob(hitNode, dir, force);
-    onEvent({ type: 'strike', pos: B.outerPoint(st.bowl, hitNode), gen: st.bowl.gen });
+    onEvent({ type: 'strike', pos: B.outerPoint(st.bowl, hitNode), gen: st.bowl.gen, force, hands: st.hands });
     return true;
   }
 
@@ -123,13 +135,23 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
   }
 
   function finishMend() {
-    B.mend(st.bowl, st.fr, st.gold);
+    // by hand: judge the mend; its seams are as strong as it was careful
+    let report = null;
+    if (st.hands) {
+      const of = st.meshes.length - st.lost.size;
+      const setShare = of ? Math.min(1, (st.byHand || 0) / of) : 1;
+      const brushShare = Math.min(1, (st.brushed || 0) / HANDS.enough);
+      const strength = mendStrength(setShare, brushShare);
+      report = { set: st.byHand || 0, of, brushed: st.brushed || 0, lost: st.lost.size, strength };
+    }
+    B.mend(st.bowl, st.fr, st.gold, report ? report.strength : 0.5);
     st.meshes = null; st.fr = null; st.sim = null; st.poses = null; st.lost = new Set();
     st.dabs = null; st.seams = null; st.cover = 0; st.hands = false;
     st.phase = 'rest'; st.t = 0; st.flow = 2; st.crack = -1;
     st.restT = TIMING.rest;
     st.version++;
-    onEvent({ type: 'mended', gen: st.bowl.gen });
+    st.lastReport = report;
+    onEvent({ type: 'mended', gen: st.bowl.gen, report });
   }
 
   // the bowl has been mended enough: it goes to the bench (drawn moving by the page) and a new
@@ -209,8 +231,16 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
         // the viewer brushes lacquer onto the cracks; it runs a little way from each touch
         st.moving = true;
         st.waitT = idle ? st.waitT + dt : 0;
+        // the brush held still: the lacquer pools under it and runs further
+        if (st.pooling && st.dabs.length) {
+          const d = st.dabs[st.dabs.length - 1];
+          d[3] = Math.min(HANDS.poolMax, d[3] + HANDS.poolRate * dt);
+          d[5] = Math.max(d[5], Math.min(HANDS.poolMax, d[3] + 0.004));
+        }
         updateCover();
-        if (st.cover >= HANDS.enough || st.waitT > HANDS.waitPaint || st.dabs.length >= HANDS.maxDabs) flowRest();
+        // out of lacquer: let the last marks finish running before the rest fills
+        const spent = st.dabs.length >= HANDS.maxDabs && st.t - st.dabs[st.dabs.length - 1][4] > 1.5;
+        if (st.cover >= HANDS.enough || st.waitT > HANDS.waitPaint || spent) flowRest();
         break;
       }
       case 'mend': {
@@ -253,6 +283,7 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
     if (!st.meshes || st.lost.has(i) || st.retOn[i]) return false;
     if (st.phase === 'fall') { let n = 0; while (!st.sim.allAsleep() && n++ < 200) st.sim.advance(1 / 60); st.phase = 'broken'; st.t = 0; st.poses = st.sim.frame(st.sim.frames.length - 1).slice(); }
     st.retOn[i] = 1;
+    st.byHand = (st.byHand || 0) + 1;
     onEvent({ type: 'lift', body: i });
     return true;
   }
@@ -308,20 +339,28 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
     st.version++;
     onEvent({ type: 'brush-ready' });
   }
-  const dabR = (d, now) => Math.min(HANDS.dabMax, HANDS.dab0 + (now - d[4]) * HANDS.run);
+  // a brush mark: [x, y, z, size at the touch, when, how far it may run]
+  const dabR = (d, now) => Math.min(d[5], d[3] + (now - d[4]) * HANDS.run);
+  // the bead a stroke lays, by the pointer's speed (px/s; null: an ordinary bead)
+  function beadSize(speed) {
+    if (speed == null) return 1;
+    const u = Math.max(0, Math.min(1, (speed - HANDS.slowSpeed) / (HANDS.fastSpeed - HANDS.slowSpeed)));
+    return HANDS.fat + (HANDS.thin - HANDS.fat) * u;
+  }
   // touch the brush to the bowl at p (bowl space)
-  function brush(p) {
+  function brush(p, speed = null) {
     if (st.phase !== 'paint') return false;
-    const now = st.t;
+    const now = st.t, k = beadSize(speed);
     for (const d of st.dabs) if (Math.hypot(p[0] - d[0], p[1] - d[1], p[2] - d[2]) < dabR(d, now) * 0.5) return false;
     if (st.dabs.length >= HANDS.maxDabs) return false;
-    st.dabs.push([p[0], p[1], p[2], HANDS.dab0, now]);
-    onEvent({ type: 'brush', pos: p });
+    st.dabs.push([p[0], p[1], p[2], HANDS.dab0 * k, now, HANDS.dabMax * k]);
+    onEvent({ type: 'brush', pos: p, size: k });
     return true;
   }
-  function updateCover() {
+  // share of the cracks under the lacquer now (or, final: once every mark has run its full way)
+  function updateCover(final = false) {
     if (!st.seams || !st.seams.length) { st.cover = 1; return; }
-    const now = st.t;
+    const now = final ? 1e3 : st.t;
     let n = 0;
     for (const s of st.seams) {
       if (!s.done) for (const d of st.dabs) {
@@ -335,6 +374,9 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
   // enough brushed (or the viewer has stopped): the lacquer runs into the rest of the cracks
   function flowRest() {
     if (st.phase !== 'paint') return;
+    updateCover(true);
+    st.brushed = st.cover;   // the share brushed by hand (each mark run its full way), before the rest runs in
+    st.pooling = false;
     st.phase = 'mend'; st.t = 0;
     onEvent({ type: 'gold' });
   }
@@ -366,5 +408,5 @@ export function createCycle({ seed = 1, onEvent = () => {} } = {}) {
     return out;
   }
 
-  return { st, update, strike, autoStrike, step, pieces, LIFT, returnShard, homeCount, brush, dabs };
+  return { st, update, strike, autoStrike, step, pieces, LIFT, returnShard, homeCount, brush, dabs, beadSize };
 }

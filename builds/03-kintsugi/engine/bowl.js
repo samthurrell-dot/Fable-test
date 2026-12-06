@@ -120,6 +120,7 @@ export function createBowl({ seed = 1 } = {}) {
     cellFill: new Uint8Array(NT * NV),                      // 1 where a lost chip was filled with gold
     seamT: new Float32Array(NT * NV * 2).fill(NaN),          // gold seam on this edge (NaN: none)
     seamGen: new Uint8Array(NT * NV * 2),                    // which mend put it there (1, 2, 3...)
+    seamStr: new Float32Array(NT * NV * 2).fill(0.5),        // how strong that mend was (0..1)
     gen: 0, base: null };
   bowl.base = { nodesO: nodesO.slice(), nodesI: nodesI.slice() };   // before any crack smoothing
   computeNormals(bowl);
@@ -176,7 +177,9 @@ export const FRACTURE = {
   stretch: 0.32,       // < 1: pieces long along lines from the hit (radial cracks)
   wander: 0.0045,      // how far a crack wanders from straight (m)
   minCells: 14,        // smaller pieces are merged into a neighbour (except chips kept as lost)
-  oldBreak: 0.5,       // share of old seam length that breaks again
+  oldBreak: 0.5,       // share of old seam length that breaks again (for a mend of strength 0.5)
+  weakOpen: 1.0,       // a hasty mend (strength under 0.5) opens more: cut-off oldBreak * (1 + weakOpen * (0.5 - strength))
+  strongHold: 0.4,     // a careful one (over 0.5) holds more: oldBreak * (1 - strongHold * (strength - 0.5))
   chips: 4,            // extra small pieces crowded round the hit
   chipReach: 0.008,    // ...within this distance of it (m)
   chipGap: 0.0035,     // ...at least this far apart (m)
@@ -244,7 +247,8 @@ export function fracture(bowl, hitNode, seed, opts = {}) {
       const e = c * 2 + k;
       if (!Number.isNaN(bowl.seamT[e]) && !walls[e]) {
         const p = C(c);
-        if (noise3(p[0] * 40 + onz, p[1] * 40, p[2] * 40) < F.oldBreak) walls[e] = 2;   // breaks again
+        const sg = bowl.seamStr[e] - 0.5, cut = F.oldBreak * (1 - (sg < 0 ? F.weakOpen : F.strongHold) * sg);
+        if (noise3(p[0] * 40 + onz, p[1] * 40, p[2] * 40) < cut) walls[e] = 2;   // breaks again
       }
     }
   }
@@ -388,9 +392,10 @@ export function goldTimes(bowl, fr) {
 }
 
 // After the mend: the new cracks become gold seams of this generation, and lost chips become gold fills.
-export function mend(bowl, fr, times) {
+// strength (0..1): how careful the mend was; strong seams hold better at the next blow
+export function mend(bowl, fr, times, strength = 0.5) {
   bowl.gen++;
-  for (let e = 0; e < bowl.nCell * 2; e++) if (fr.walls[e]) { bowl.seamT[e] = times[e]; bowl.seamGen[e] = bowl.gen; }
+  for (let e = 0; e < bowl.nCell * 2; e++) if (fr.walls[e]) { bowl.seamT[e] = times[e]; bowl.seamGen[e] = bowl.gen; bowl.seamStr[e] = strength; }
   for (let c = 0; c < bowl.nCell; c++) if (fr.lost.includes(fr.label[c])) bowl.cellFill[c] = 1;
 }
 
@@ -542,7 +547,8 @@ export function shardMeshes(bowl, fr, { goldT = null, onlyShards = null } = {}) 
       const nb = nodeIndex(i + 1, j + 1);
       // an old seam that broke again is re-gilded with the new flow; one that held keeps its gold
       const gt = !Number.isNaN(nowT) ? nowT : -1;
-      const gen = !Number.isNaN(nowT) ? bowl.gen + 1 : bowl.seamGen[e];
+      // the mend's strength rides along with its number: gen + strength * 0.9 (the shader reads the fraction)
+      const gen = !Number.isNaN(nowT) ? bowl.gen + 1 + 0.45 : bowl.seamGen[e] + bowl.seamStr[e] * 0.9;
       const w = width(midPoint(bowl, na)), wb = width(midPoint(bowl, nb));
       bead(m, na, nb, gt, gen, w, wb, 0);
       bead(m, na, nb, gt, gen, w * 0.9, wb * 0.9, 1);

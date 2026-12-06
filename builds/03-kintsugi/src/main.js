@@ -5,7 +5,7 @@ import * as B from '../engine/bowl.js';
 import * as M from '../engine/mat4.js';
 import { quat } from '../engine/rigid.js';
 import { createRenderer } from './render.js';
-import { createCycle, TIMING } from './cycle.js';
+import { createCycle, TIMING, HANDS } from './cycle.js';
 import { boardMesh, sweepMesh, benchMesh, BENCH, SHELF_X } from './scene.js';
 import { createSound } from './sound.js';
 
@@ -36,7 +36,7 @@ const VIEWS = {
 };
 
 const canvas = document.getElementById('c');
-const hud = { load: document.getElementById('load'), step: document.getElementById('step'), sound: document.getElementById('sound'), hint: document.getElementById('hint'), task: document.getElementById('task'), charge: document.getElementById('charge') };
+const hud = { appraise: document.getElementById('appraise'), load: document.getElementById('load'), step: document.getElementById('step'), sound: document.getElementById('sound'), hint: document.getElementById('hint'), task: document.getElementById('task'), charge: document.getElementById('charge') };
 const sound = createSound();
 
 let R;
@@ -55,7 +55,14 @@ const statics = [
   { mesh: still(benchMesh()), mat: 3, model: M.identity(), noShadow: true },
 ];
 
-const cycle = createCycle({ seed: SEED, onEvent: (e) => { sound.event(e); if (e.type === 'mended') lastMend = clock; } });
+// a short buzz on phones, for the blow and as each piece seats (only for what the viewer did)
+const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) { /* not allowed here */ } };
+const cycle = createCycle({ seed: SEED, onEvent: (e) => {
+  sound.event(e);
+  if (e.type === 'mended') { lastMend = clock; if (e.report) showAppraisal(e.report); }
+  if (e.type === 'strike' && e.hands) buzz(Math.round(18 + 50 * (e.force || 0)));
+  if (e.type === 'seat' && st.hands) buzz(10);
+} });
 const st = cycle.st;
 let clock = 0, lastMend = -99, lastInput = -99;
 
@@ -202,12 +209,37 @@ function pickPiece(x, y) {
   }
   return best;
 }
-function brushAt(e) {
-  const r = canvas.getBoundingClientRect();
+// the brush: its speed sets how fat a bead it lays; held still, the lacquer pools
+const stroke = { x: 0, y: 0, t: 0, speed: null, still: 0, ax: 0, ay: 0 };
+function brushAt(e, first = false) {
+  const r = canvas.getBoundingClientRect(), now = performance.now();
+  if (first) { stroke.speed = null; stroke.still = now; stroke.ax = e.clientX; stroke.ay = e.clientY; }
+  else {
+    const dt = Math.max(1, now - stroke.t), d = Math.hypot(e.clientX - stroke.x, e.clientY - stroke.y);
+    const v = d / dt * 1000;
+    stroke.speed = stroke.speed == null ? v : stroke.speed * 0.6 + v * 0.4;
+    // still: within a few pixels of where the brush stopped (a slow stroke is not still)
+    if (Math.hypot(e.clientX - stroke.ax, e.clientY - stroke.ay) > 5) { stroke.still = now; stroke.ax = e.clientX; stroke.ay = e.clientY; }
+  }
+  stroke.x = e.clientX; stroke.y = e.clientY; stroke.t = now;
   const h = pick(e.clientX - r.left, e.clientY - r.top, true);
-  if (h) cycle.brush([h.p[0], h.p[1] - cycle.LIFT, h.p[2]]);
+  if (h) cycle.brush([h.p[0], h.p[1] - cycle.LIFT, h.p[2]], first ? null : stroke.speed);
   return !!h;
 }
+// after a mend by hand: how it went, and how strong its seams are
+let appraiseT = null;
+function showAppraisal(rep) {
+  const s = rep.strength;
+  const word = s >= 0.8 ? 'A fine mend' : s >= 0.45 ? 'A sound mend' : 'A hasty mend';
+  const holds = s >= 0.8 ? 'its seams will mostly hold' : s >= 0.45 ? 'some seams may open again' : 'its seams will open easily';
+  const lost = rep.lost ? `${rep.lost} chip${rep.lost > 1 ? 's' : ''} lost, filled with gold` : 'no chips lost';
+  hud.appraise.innerHTML = `<b>${word}</b>: ${holds}.<br>Set by hand ${rep.set} of ${rep.of} · brushed by hand ${Math.round(rep.brushed * 100)}% · ${lost}.` +
+    `<span class="bar"><i style="width:${Math.round(s * 100)}%"></i></span>`;
+  hud.appraise.classList.add('on');
+  clearTimeout(appraiseT);
+  appraiseT = setTimeout(() => hud.appraise.classList.remove('on'), 7000);
+}
+window.__lastReport = () => st.lastReport;
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   ptrs.set(e.pointerId, [e.clientX, e.clientY]);
@@ -218,7 +250,8 @@ canvas.addEventListener('pointerdown', (e) => {
   if (st.phase === 'rest' && !st.pending) {
     const h = pick(e.clientX - r.left, e.clientY - r.top);
     if (h) { charge = { h, t0: performance.now(), x: e.clientX, y: e.clientY }; hud.charge.style.left = e.clientX + 'px'; hud.charge.style.top = e.clientY + 'px'; }
-  } else if (st.phase === 'paint') painting = brushAt(e);
+  } else if (st.phase === 'paint') painting = brushAt(e, true);
+  hud.appraise.classList.remove('on');
 });
 function pinchDist() { const [a, b] = [...ptrs.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); }
 canvas.addEventListener('pointermove', (e) => {
@@ -253,7 +286,7 @@ const endPtr = (e) => {
     } else if (st.phase === 'paint') { /* a tap is a dab, laid on pointerdown */ }
     else if (st.phase !== 'rest') cycle.step(lastCam.az);
   }
-  charge = null; painting = false;
+  charge = null; painting = false; st.pooling = false;
   if (ptrs.size === 0) drag = null;
   lastInput = clock;
 };
@@ -340,7 +373,10 @@ function buildFrame(dt) {
   // the one hint line says what to do now
   let task = '';
   if (st.hands && (st.phase === 'fall' || st.phase === 'broken')) { const [n, of] = cycle.homeCount(); task = `Tap the pieces to set them back: ${n} of ${of}`; }
-  else if (st.phase === 'paint') task = `Brush the cracks with gold: ${Math.round(st.cover * 100)}%`;
+  else if (st.phase === 'paint') {
+    const left = 1 - st.dabs.length / HANDS.maxDabs;
+    task = `Brush the cracks with gold: ${Math.round(st.cover * 100)}%` + (left > 0 ? ` · lacquer left ${Math.round(left * 100)}%` : ' · no lacquer left');
+  }
   else if (st.hands && (st.phase === 'hold' || st.phase === 'gather')) task = 'All the pieces are home';
   else if (st.hands && st.phase === 'mend') task = 'The lacquer runs into the rest of the cracks';
   if (task !== lastTask) { lastTask = task; hud.task.textContent = task; hud.task.hidden = !task; hud.hint.hidden = !!task; }
@@ -381,6 +417,8 @@ function tick(now) {
       if (Math.abs(user.az) > TURN_RANGE) turnDir = -Math.sign(user.az);
     }
     const u0 = performance.now();
+    // the brush held still on the bowl: the lacquer pools
+    st.pooling = painting && st.phase === 'paint' && performance.now() - stroke.still > 220;
     while (acc >= STEP && n++ < 4) { clock += STEP; cycle.update(STEP, { idle: clock - lastInput > 3.5 && !drag, viewAz: lastCam ? lastCam.az : 0 }); acc -= STEP; }
     updMs = updMs * 0.9 + (performance.now() - u0) * 0.1;
     if (acc > STEP) acc = 0;
