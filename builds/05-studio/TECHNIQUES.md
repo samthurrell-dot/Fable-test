@@ -55,3 +55,14 @@ The page now has `[hidden] { display: none !important }`.
 ## Sound
 WebAudio only, after "Enable sound": the monitor's click, the flight, a card, the boot, and the
 drum pad. Silent at rest.
+
+## src/os/sheets.js – Sheets and Cells XP
+One canvas draws the whole sheet. The desktop sheet is a fixed 72 x 46 grid; cell width and height
+are each the largest whole number of pixels that fits, so gridlines stay crisp. Cells XP is drawn
+in immediate mode, back to front: `fill(x, y, w, h, colour, formula)` paints a block of cells and
+writes its formula into a per-cell array; `text()` writes over the cells; later layers cover earlier
+ones, text and all, so overlapping windows just work. Gridlines go over everything at the end.
+Clicks use the hit list built by the previous frame (topmost first); a hit can have `click`, or
+`down` that returns `{ move, up }` for drags. Wallpapers are made once per kind from value noise
+(clouds, hill shading) and cached. Notepad typing goes through a hidden textarea so phones get a
+keyboard. Mistake fixed: a catch-all hit pushed after the start menu's items sat on top of them.

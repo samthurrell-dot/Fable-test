@@ -137,6 +137,9 @@ export function createOS({ sound, onLeave }) {
     api.dirty = true;
   }
 
+  // ?app=<id> opens that program first (e.g. ?view=os&app=sheets)
+  function firstApp() { const a = new URLSearchParams(location.search).get('app'); return APPS[a] ? a : 'notes'; }
+
   // ---- clock
   const tick = () => { clock.textContent = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); };
   tick(); setInterval(tick, 10000);
@@ -157,7 +160,7 @@ export function createOS({ sound, onLeave }) {
         setTimeout(() => {
           boot.classList.add('gone'); sound.play('boot');
           setTimeout(() => { boot.hidden = true; boot.classList.remove('gone'); }, 400);
-          if (!wins.size) open('notes');
+          if (!wins.size) open(firstApp());
         }, 250);
       }
     }, 230);
@@ -166,7 +169,7 @@ export function createOS({ sound, onLeave }) {
     visible = true;
     root.hidden = false;
     requestAnimationFrame(() => root.classList.add('on'));
-    if (!booted) { booted = true; if (instant) { boot.hidden = true; open('notes'); } else runBoot(); }
+    if (!booted) { booted = true; if (instant) { boot.hidden = true; open(firstApp()); } else runBoot(); }
     root.querySelector('.leave').focus({ preventScroll: true });
   };
   api.hide = () => {

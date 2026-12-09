@@ -41,3 +41,32 @@ No words from Sam yet on this build.
 - Phone at 390 px; the card on each shelf object; flying back out; the drum pad and synth by ear.
 - The desk view looks at the back of the chair; the key light's box stands in front of the window;
   the keyboard is two plain blocks.
+
+## Sheets and Cells XP (9 Dec 2026, Opus 5.5)
+Sam's brief: "Windows XP inside Excel inside a virtual PC, on a web page", after a reel of XP
+running in a spreadsheet (justaspreadsheet). So: the room -> the computer -> Studio OS -> a new
+program, Sheets -> Cells XP, an XP-style desktop where every pixel is a cell.
+
+**What was added:** `src/os/sheets.js`. A spreadsheet window (name box, formula bar, column
+letters, row numbers, sheet tabs, a "Look busy" button that jumps to a dull budget). The desktop
+sheet is 72 x 46 cells running Cells XP: a boot screen, a hill wallpaper made of cells (plus night
+and plain), five desktop icons (click once to select, again to open), a start menu, a taskbar with
+a button per window and a clock, balloon tips, windows that drag and minimise, Log Off and Turn
+Off. Programs: Minesweeper (real game, safe first click, flag mode for touch), Notepad (one letter
+per cell, saved), Paint (36 x 21 cells, saved), My Computer (drives lead outwards: D: opens Studio
+OS's Terminal, E: flies back to the room), Control Panel (wallpaper, gridlines), Recycle Bin, Help.
+Every cell has a formula you can read in the bar (`=SKY(3)`, `=COUNTIF(NEIGHBOURS(D5),"mine")`,
+`="h"`). Other sheets: system (live cpu and ram bars per open window), apps (click a name to open
+it), registry (jokes), budget. Opens directly with `?view=os&app=sheets`.
+
+**Fixed while checking:** the start menu's catch-all click area was on top of its items, so
+nothing opened; fast Paint strokes left gaps (now joined).
+
+**How it was checked** (headless Chrome, software GL, 1280x800 and 390x844, `?view=os&app=sheets&flat=1`):
+boot to desktop; start menu opens and launches Minesweeper; a Minesweeper click opens a safe area;
+double-click on My Documents opens Notepad and typing appears; a letter cell shows `="l"`; a window
+drags by its title; a Paint stroke with the red pen; My Computer and Control Panel open; all five
+sheets draw; no page errors.
+
+**Not checked:** a real phone; flying in from the room on a real GPU and then opening Sheets; how
+the thumbnail on the room's monitor looks; sound by ear. Fan-made: no real logos or wallpaper.

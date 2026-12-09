@@ -4,6 +4,7 @@
 // (a small picture of itself for the monitor in the room).
 import { WORKS } from '../room.js';
 import { WALLPAPERS, paintWallpaper } from './wallpapers.js';
+import { sheets } from './sheets.js';
 
 const svg = (inner) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -17,6 +18,7 @@ What is here
 - Each one is made in code: no downloaded models, and light made by the page itself.
 
 Try this computer
+- Sheets: a spreadsheet running Cells XP, an XP-style desktop made of cells.
 - Terminal: type help.
 - Paint: draw, then make it your wallpaper.
 - Drum pad: keys 1 to 4, Q to R, A to F, Z to V.
@@ -71,7 +73,7 @@ const terminal = {
     const hist = []; let hi = 0;
     const print = (s, cls = '') => { const d = document.createElement('div'); d.className = cls; d.textContent = s; out.appendChild(d); body.scrollTop = body.scrollHeight; };
     print('Studio OS 1.0. Type help to see what this does.');
-    const apps = { paint: 'paint', drums: 'drums', 'drum': 'drums', game: 'game', cable: 'game', notes: 'notes', videos: 'videos', settings: 'settings' };
+    const apps = { paint: 'paint', drums: 'drums', 'drum': 'drums', game: 'game', cable: 'game', notes: 'notes', videos: 'videos', settings: 'settings', sheets: 'sheets', xp: 'sheets', excel: 'sheets' };
     const CMD = {
       help: () => 'help, ls, cat <file>, open <program>, builds, whoami, date, echo <words>, clear,\nhistory, fortune, weather, uptime, wallpaper <name>, sudo <anything>, coffee, leave',
       ls: () => Object.keys(FILES).join('   '),
@@ -339,4 +341,4 @@ const settings = {
   },
 };
 
-export const APPS = { notes, terminal, paint, drums, game, videos, settings };
+export const APPS = { notes, terminal, sheets, paint, drums, game, videos, settings };

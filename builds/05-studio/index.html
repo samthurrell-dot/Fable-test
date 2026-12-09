@@ -82,6 +82,26 @@
   .term .line { display: flex; gap: 8px; }
   .term .ps { color: #9fe39a; }
   .term input { flex: 1; background: transparent; border: 0; color: #fff; font: inherit; outline: none; caret-color: var(--accent); }
+  /* sheets (Cells XP) */
+  .sheets { display: flex; flex-direction: column; background: #fff; overflow: hidden; }
+  .sheets .sh-top { display: flex; align-items: center; gap: 12px; padding: 5px 10px; background: #1f7a4a; color: #fff; font-size: 12.5px; }
+  .sheets .sh-top .file { font-weight: 600; }
+  .sheets .sh-top .menu { opacity: .85; word-spacing: 6px; white-space: nowrap; overflow: hidden; }
+  .sheets .sh-top .sp { flex: 1; }
+  .sheets .sh-top .busy { border: 1px solid rgba(255,255,255,.5); background: transparent; color: #fff; border-radius: 4px; padding: 3px 9px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .sheets .sh-top .busy[aria-pressed="true"] { background: #fff; color: #1f7a4a; }
+  .sheets .sh-fx { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid #d6d6d6; font-size: 12.5px; background: #fafafa; }
+  .sheets .sh-fx .name { width: 58px; flex: none; border: 1px solid #ccc; background: #fff; padding: 2px 5px; font-family: ui-monospace, Consolas, monospace; }
+  .sheets .sh-fx .fxl { color: #888; font-style: italic; }
+  .sheets .sh-fx .fx { flex: 1; min-width: 0; border: 1px solid #ccc; background: #fff; padding: 2px 6px; font-family: ui-monospace, Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.4em; }
+  .sheets .sh-grid { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+  .sheets canvas { display: block; touch-action: none; outline: none; cursor: cell; }
+  .sheets .keys { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; font-size: 16px; }
+  .sheets .sh-tabs { display: flex; align-items: center; gap: 2px; padding: 0 8px; border-top: 1px solid #d6d6d6; background: #f3f3f3; font-size: 12px; overflow-x: auto; }
+  .sheets .sh-tabs button { border: 0; background: transparent; padding: 6px 12px; cursor: pointer; color: #444; font-size: 12px; border-bottom: 2px solid transparent; }
+  .sheets .sh-tabs button.on { background: #fff; color: #1f7a4a; font-weight: 600; border-bottom-color: #1f7a4a; }
+  .sheets .sh-tabs .status { margin-left: auto; color: #777; white-space: nowrap; padding-left: 10px; }
+  @media (max-width: 640px) { .sheets .sh-top .menu { display: none; } }
   /* paint */
   .paint { display: flex; flex-direction: column; }
   .paint .tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 1px solid rgba(0,0,0,.08); }
